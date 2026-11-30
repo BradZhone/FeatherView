@@ -3,12 +3,12 @@
 <h1 align="center">FeatherView</h1>
 
 <p align="center">
-A lightweight native macOS workspace for viewing and editing files.<br>
-Browse a project, preview Markdown, HTML, tables, JSON, images, PDFs and databases, and make quick edits — in tens of megabytes of memory.
+A featherweight native macOS workspace for reading, previewing and quick edits.<br>
+Markdown, HTML, CSV, JSON, images, PDFs, databases, a terminal and a floating notes panel — in tens of megabytes of memory.
 </p>
 
 <p align="center">
-<a href="https://github.com/BradZhone/feather/releases/latest">Download</a> ·
+<a href="https://github.com/BradZhone/FeatherView/releases/latest">Download</a> ·
 <a href="docs/benchmark.md">Benchmark</a> ·
 <a href="docs/architecture.md">Architecture</a> ·
 <a href="CHANGELOG.md">Changelog</a> ·
@@ -18,18 +18,23 @@ Browse a project, preview Markdown, HTML, tables, JSON, images, PDFs and databas
 <p align="center">
 <img alt="Platform: macOS 12+" src="https://img.shields.io/badge/platform-macOS%2012%2B-lightgrey">
 <img alt="Universal binary" src="https://img.shields.io/badge/binary-arm64%20%2B%20x86__64-lightgrey">
+<img alt="Dependencies: none" src="https://img.shields.io/badge/dependencies-none-brightgreen">
 <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
 
----
+<p align="center"><img src="docs/images/en/markdown.png" width="900" alt="A Markdown file with its source and rendered preview side by side"></p>
 
-## Overview
+## Why FeatherView
 
-A typical development machine runs an IDE, a browser, containers, several terminals and, increasingly, AI assistants. Memory runs out quickly, yet much of the remaining work is simply *looking at files*: reading an AI-generated report, checking a configuration file, skimming a log, inspecting a CSV export. Each of these usually means launching another heavyweight application, such as a second IDE window, a browser tab, a spreadsheet program or a database client.
+A development machine already runs an IDE, a browser, containers, terminals and AI assistants. Much of the remaining work is simply *looking at files*: reading an AI-generated report, checking a config, skimming a log, inspecting a CSV export. Each of those usually means launching another heavyweight app.
 
-FeatherView handles that work in a single native window. A file tree on the left lists the workspace; the right side shows each file in the most useful form (a rendered page, a sortable table, a collapsible tree, an image, a PDF) with the source one keystroke away for editing. It is written in Objective-C on AppKit with no third-party dependencies, ships as a 4 MB universal binary, and typically uses 20–70 MB of memory.
+FeatherView does that work in one native window:
 
-FeatherView is not an IDE. It deliberately omits language servers, debuggers, Git integration and plugins, and is designed to complement a full IDE rather than replace one.
+- **Light.** About 20–70 MB of memory and a 4 MB universal binary — roughly a tenth of an Electron editor. Written in Objective-C on AppKit with no third-party dependencies.
+- **Every file in its best form.** A rendered page, a sortable table, a collapsible tree, an image or a PDF — with the source one keystroke away for editing.
+- **A glance away.** A global shortcut brings up a floating workspace over any app, for notes and checklists you keep beside your work.
+
+FeatherView is not an IDE. It deliberately has no language servers, debugger, Git integration or plugins, and is designed to sit next to a full IDE rather than replace one.
 
 ## Resource usage
 
@@ -43,51 +48,66 @@ Measured on the same workspace with the same files; median of three runs. Memory
 | AI-generated HTML report | **92 MB** | — | — | 194 MB |
 | Application size | **4 MB** | 659 MB | 176 MB | 1.4 GB |
 
-<sub>Apple M4, 16 GB, macOS 15.5. FeatherView 0.15.0; VS Code 1.107.1 and Zed 1.26.2 with fresh profiles and no extensions; Chrome 157. The comparison reflects the cost of viewing and light editing. VS Code and Zed provide substantially more functionality.</sub>
+<sub>Apple M4, 16 GB, macOS 15.5. FeatherView 0.15.0; VS Code 1.107.1 and Zed 1.26.2 with fresh profiles and no extensions; Chrome 157. The comparison reflects the cost of viewing and light editing; VS Code and Zed provide substantially more functionality.</sub>
 
-## Screenshots
+## Highlights
 
-| Markdown source and preview, side by side | CSV as a sortable, filterable table |
+### A floating workspace, one shortcut away
+
+<img src="docs/images/en/float.png" width="420" align="right" alt="The floating workspace: a notes folder with a checklist rendered in the panel">
+
+Press **⇧⌘E** from any app and a small always-on-top panel appears with its own folder, file tree and tabs; press it again (or Esc) and it is gone, with focus back where you were.
+
+- Several folders, switched from the panel's header; tabs and position are kept across launches.
+- Edit like the main window — auto-save, ⌘N drafts saved only when you choose, new / rename / trash in its tree.
+- Source or rendered view per file; task boxes can be ticked right in the preview.
+- Optionally hides as soon as you click elsewhere. The shortcut is configurable in Settings.
+
+<br clear="right">
+
+### Editor columns and a real terminal
+
+![Two editor columns with a terminal panel underneath](docs/images/en/split.png)
+
+Up to three editor columns and three terminal columns, each with its own tabs. Drag a tab to a column edge to split, to the centre to merge. ⌃\` opens a terminal panel running your login shell — truecolor, mouse reporting, IME input — and moving a terminal between the panel and a tab keeps the session.
+
+### Data as data
+
+| CSV as a sortable, filterable table | JSON source next to a collapsible tree |
 |---|---|
-| ![Markdown side-by-side preview](docs/images/en/markdown.png) | ![CSV table](docs/images/en/table.png) |
-| **JSON source with a collapsible tree** | **Settings** |
-| ![JSON tree](docs/images/en/json.png) | ![Settings window](docs/images/en/settings.png) |
+| ![CSV table](docs/images/en/table.png) | ![JSON tree](docs/images/en/json.png) |
 
 ## Use cases
 
-- **Development on memory-constrained machines.** Keep the IDE for writing and debugging code; use FeatherView for everything that only needs to be opened and read.
-- **Reviewing AI-generated output.** HTML pages render with their styles and scripts, following the system's dark mode. Markdown is typeset natively, Jupyter notebooks show cells and outputs, and generated CSV or JSON files open as tables and trees.
-- **Configuration and notes.** YAML, TOML, JSON, `.env`, Dockerfiles and shell scripts are syntax-highlighted. New documents (⌘N) can be written before choosing where to save them.
-- **A terminal in the workspace.** ⌃` opens a terminal panel under the editor; terminals run your login shell in the workspace or any folder, in the panel or as a tab, with ANSI 16-color, 256-color and truecolor output, mouse reporting and IME input. Moving a terminal preserves its process, output, scrollback, viewport and selection.
-- **Side by side.** Editor and terminal each support up to three columns independently, with an independent tab strip per column. ⌘\\ splits the editor; ⌃1 / ⌃2 / ⌃3 focus editor columns. A regular new terminal adds a tab to the current terminal column, with no three-session cap. Drag a tab within or between tab strips to reorder it at the insertion line; drag to a column's left or right body edge to split, or its body center to merge. Blue previews cover only the body (half for a split), never the tab strip. Empty source columns are removed; unsaved text, undo history and terminal state are preserved. Focus changes and column removal keep the remaining viewers and tabs intact.
-- **Log inspection.** Files of hundreds of megabytes open immediately because they are memory-mapped rather than copied; soft wrap, go-to-line and find work at that scale.
-- **Data inspection.** CSV, TSV and JSON Lines become sortable, filterable tables; SQLite databases can be browsed and queried read-only; property lists (including binary ones) and JSON become collapsible trees.
-- **Code and document review.** A file tree, Quick Open (⌘P) and workspace search (⇧⌘F) covering file names and contents, with regular expressions, whole-word matching and include/exclude scopes.
-- **One viewer for many formats.** Images, SVG, PDF, archives and binary files are shown in the same window. FeatherView can optionally be made the default app for selected file types.
-
+- **Reviewing AI output.** HTML reports render with their styles and scripts, Markdown is typeset natively, notebooks show cells and outputs, and generated CSV or JSON opens as tables and trees.
+- **Notes and checklists beside your work.** Keep a folder of Markdown notes in the floating workspace; lists continue on Enter and boxes tick from the preview.
+- **Logs.** Files of hundreds of megabytes open immediately (memory-mapped); soft wrap, go-to-line and find work at that size.
+- **Data inspection.** CSV, TSV and JSON Lines become tables; SQLite databases can be browsed and queried read-only; JSON and property lists become trees.
+- **Configuration.** YAML, TOML, JSON, `.env`, Dockerfiles and shell scripts are highlighted and quick to edit.
+- **Memory-constrained machines.** Keep the IDE for writing and debugging; open everything that only needs reading here.
 ## Features
 
 | Area | Capabilities |
 |---|---|
-| Text and code | Editing with undo/redo, find and replace, go to line; multiple cursors (⌥-click, ⌘D, ⇧⌘L, column selection) and line commands (move, copy, delete, join, sort, comment); auto-closed brackets and quotes, bracket matching; code folding, indent guides, visible whitespace; soft wrap that follows the window width (word-aware, CJK-aware, indentation-preserving); minimap; highlighting for more than 40 languages; UTF-8, UTF-16, GB18030, Big5, Shift-JIS, EUC-KR and Windows-1252 detected and saved back unchanged; CRLF line endings preserved; Unicode-aware find |
-| Markdown | Native rendering (tables, task lists, highlighted code, images, badges); source, side-by-side and preview layouts with synchronized scrolling |
+| Text and code | Undo/redo, find and replace, go to line; multiple cursors (⌥-click, ⌘D, ⇧⌘L, column selection) and line commands (move, copy, delete, join, sort, comment); auto-closed brackets and quotes, bracket matching; code folding, indent guides, visible whitespace; soft wrap (word-, CJK- and indentation-aware); minimap; highlighting for more than 40 languages; encodings detected and saved back unchanged (UTF-8, UTF-16, GB18030, Big5, Shift-JIS, EUC-KR, Windows-1252); CRLF preserved; character counts for the file and the selection |
+| Markdown | Native rendering (tables, code, images, badges, front matter); source, side-by-side and preview layouts with synchronized scrolling; full-screen preview (⌃⌘F); links followed in the same tab with back and forward (⌃⌘← / ⌃⌘→); task boxes ticked from the preview, including bare `[ ]` lines; lists and task boxes continue on Enter (Esc takes the new marker back) |
 | HTML | WebKit rendering with scripts and local resources; side-by-side source view |
 | CSV, TSV, JSON Lines | Table view with sorting, per-column filtering, copy as TSV and jump to source; up to 500,000 rows |
-| JSON, plist, notebooks | Collapsible tree preserving key order, with paths and line numbers; `.ipynb` cells and outputs rendered |
-| Images, SVG, PDF | Zoom and rotation; vector SVG rendering; PDF thumbnails, two-page layout and search |
-| Excel | Spreadsheet view with formats, styles, merged cells, frozen panes and sheet tabs; editing that writes back only the changed cells |
-| Word | Page view from the system's Office renderer, with zoom and find; read-only, with "Open in Pages / Word" |
-| SQLite | Read-only browsing of tables and views, schema display, ad-hoc SQL queries |
-| Archives | Listing of zip, tar.gz, 7z, rar, jar, apk, whl, deb, iso and other formats; double-click to extract and open a single entry |
-| Split view | Editor and terminal each support up to three columns independently, each with its own tab strip. Expansion is off by default; double-click a tab or use ⌃⌘M to toggle it for that area. While enabled, expansion follows focus with a 180 pt minimum for the other columns (reduced when space is insufficient). Drag tabs between columns without losing document or terminal state. |
-| Workspace | File tree that follows changes made outside the app, multi-selection and batch operations, drag and drop, untitled drafts, session restore, light/dark/system appearance, auto-save |
-| Languages | English and Simplified Chinese, selected automatically from the system language |
+| JSON, plist, notebooks | Collapsible tree preserving key order, with paths and line numbers; `.ipynb` cells and outputs |
+| Images, SVG, PDF | Zoom (also ⌘-scroll) and rotation; vector SVG; PDF thumbnails, two-page layout and search |
+| Excel and Word | Spreadsheet view with formats, merged cells, frozen panes and sheet tabs, editing that writes back only changed cells; Word page view (read-only) with "Open in Pages / Word" |
+| SQLite and archives | Read-only tables, views, schema and ad-hoc SQL; zip, tar.gz, 7z, rar, jar, apk, whl, deb, iso listings with single-entry extraction |
+| Terminal | Login shell in a bottom panel or a tab; ANSI 16-color, 256-color and truecolor; mouse reporting, bracketed paste, IME input, clickable URLs; sessions survive moving between panel and tab |
+| Split view | Up to three editor columns and three terminal columns, each with its own tab strip; drag tabs to split, merge or reorder without losing documents or terminal state |
+| Floating workspace | Global shortcut (default ⇧⌘E), its own folders, tree, tabs and drafts; editing with auto-save; images and PDFs; files moved in from the main window's tree or tabs; optional hide on losing focus |
+| Workspace | File tree that follows outside changes, multi-selection and batch operations, drag and drop, Quick Open (⌘P), workspace search with regex and include/exclude scopes, untitled drafts, session restore, light/dark/system appearance, auto-save |
+| Languages | English and Simplified Chinese, chosen from the system language |
 
 ## Installation
 
 ### Download
 
-Download `FeatherView-<version>-macos-universal.zip` from [Releases](https://github.com/BradZhone/feather/releases/latest). It runs natively on Apple silicon and Intel Macs. Unzip it and move **FeatherView.app** to the Applications folder.
+Download `FeatherView-<version>-macos-universal.zip` from [Releases](https://github.com/BradZhone/FeatherView/releases/latest). It runs natively on Apple silicon and Intel Macs. Unzip it and move **FeatherView.app** to the Applications folder.
 
 The application is ad-hoc signed and not notarized by Apple, so Gatekeeper blocks the first launch. Allow it once using any of the following:
 
@@ -100,8 +120,8 @@ The application is ad-hoc signed and not notarized by Apple, so Gatekeeper block
 Requires the Xcode Command Line Tools (`xcode-select --install`).
 
 ```bash
-git clone https://github.com/BradZhone/feather.git
-cd feather
+git clone https://github.com/BradZhone/FeatherView.git
+cd FeatherView
 make install        # builds and installs to /Applications, or ~/Applications if that is not writable
 ```
 
@@ -116,17 +136,13 @@ open -a FeatherView ~/projects/my-app
 /Applications/FeatherView.app/Contents/MacOS/FeatherView ~/projects/my-app --open README.md --open data.csv
 ```
 
-Each file opens in the view that suits it. Use **View → Preview** (⇧⌘V), **Side-by-Side Preview** (⌥⌘V) or **Source Only** to switch between the rendered and source forms of Markdown, HTML, tables and JSON.
+Each file opens in the view that suits it. **View → Preview** (⇧⌘V), **Side-by-Side Preview** (⌥⌘V) and **Source Only** switch between the rendered and source forms of Markdown, HTML, tables and JSON.
 
-Fresh Markdown and PDF views start at the actual beginning after the first valid layout (the displayed top of page 1 for PDFs). This positioning runs once; explicit anchors, source/page jumps and find navigation take precedence, and later resize or focus changes do not reset it.
+**Floating workspace.** Press ⇧⌘E (or choose **View → Floating Workspace**), then pick a folder from the panel's header. Right-click a file, folder or tab in the main window and choose **Open in Floating Workspace** / **Move to Floating Workspace** to send it over. Esc or the shortcut hides the panel.
 
-The editor and terminal areas keep ordinary column widths by default. Double-click a tab to toggle expansion independently for that area; this also pins an editor preview tab. While enabled, focus gives that column the available width and keeps the others at a usable 180 pt minimum (reduced only when space is insufficient), preserving column order. Double-click again or use **Maximize Focused Area** (⌃⌘M) to restore the saved widths. Dragging a divider also disables expansion, and subsequent focus changes retain the chosen proportions without re-enabling it. Reducing an area to one or zero columns resets expansion to off.
+**Columns.** ⌘\\ splits the editor and ⌃1 / ⌃2 / ⌃3 focus a column. Double-click a tab, or press ⌃⌘M, to let the focused column take most of the width; dragging a divider sets the widths by hand.
 
-Use the title-bar sidebar button or ⌘B to hide or show the entire Files/Search sidebar; reopening restores its width. **File Tree** (⇧⌘E) and **Search in Workspace** (⇧⌘F) reveal the sidebar and select the corresponding tab. The native **Collapse All** text button above the file tree collapses all expanded folders, including nested ones, without closing any documents.
-
-In a focused terminal, ⌃C sends an interrupt even when text is selected; standard terminal controls reach the shell before text input handling. ⌃R and ⌃G reach the terminal instead of opening Switch Workspace or Go to Line; ⌘ shortcuts remain available. ⌘C copies selected text, or sends an interrupt when there is no selection.
-
-Scrolling upward in a terminal pauses follow mode; returning to the bottom resumes it. Resizing preserves the grid, scroll-region margins and scrollback; every session supports ANSI 16 colors, 256 colors and truecolor, with explicit RGB black rendered as black. Closing a terminal starts termination and still drains the final output after shell exit. Application quit waits for cleanup of all tracked sessions, including those without UI owners; the next launch recovers only valid records with a provably dead owner and matching process identities, rather than sweeping by shell name.
+**Terminal.** ⌃\` shows or hides the terminal panel, ⌥⌘T opens a new terminal, and **File → Open Terminal Here** starts one in the selected folder. In a focused terminal, control keys such as ⌃C, ⌃R and ⌃G go to the shell; ⌘C copies a selection.
 
 ### Keyboard shortcuts
 
@@ -134,24 +150,26 @@ Scrolling upward in a terminal pauses follow mode; returning to the bottom resum
 |---|---|---|---|
 | Open folder | ⌘O | Quick Open | ⌘P |
 | Switch workspace | ⌃R | Search in workspace | ⇧⌘F |
-| New document (draft) | ⌘N | Find / Find and replace | ⌘F / ⌥⌘F |
+| New document (draft) / new file | ⌘N / ⌥⌘N | Find / Find and replace | ⌘F / ⌥⌘F |
 | Save / Save all | ⌘S / ⌥⌘S | Go to line | ⌘L |
 | Close tab / Reopen closed tab | ⌘W / ⇧⌘T | Preview / Side-by-side preview | ⇧⌘V / ⌥⌘V |
-| Word wrap | ⌥⌘Z | Minimap | ⌥⌘M |
+| Full-screen preview | ⌃⌘F | Back / forward (followed links) | ⌃⌘← / ⌃⌘→ |
+| Floating workspace (global) | ⇧⌘E | File tree / Hide sidebar | ⌃⌘1 / ⌘B |
 | Add next occurrence / select all | ⌘D / ⇧⌘L | Add cursor above / below | ⌥⌘↑ / ⌥⌘↓ |
 | Move line up / down | ⌥↑ / ⌥↓ | Copy line up / down | ⇧⌥↑ / ⇧⌥↓ |
 | Delete line | ⇧⌘K | Toggle line comment | ⌘/ |
 | Fold / unfold | ⌥⌘[ / ⌥⌘] | Expand / shrink selection | ⌃⇧⌘→ / ⌃⇧⌘← |
 | Terminal panel | ⌃` | New terminal | ⌥⌘T |
 | Split editor | ⌘\ | Focus column 1–3 | ⌃1 / ⌃2 / ⌃3 |
-| Maximize focused area (expand / restore widths) | ⌃⌘M | Hide / show sidebar | ⌘B |
-| File tree | ⇧⌘E | | |
+| Maximize focused column | ⌃⌘M | Word wrap / Minimap | ⌥⌘Z / ⌥⌘M |
 | Show hidden files | ⇧⌘. | Zoom in / out / reset | ⌘= / ⌘- / ⌘0 |
 | Open as text / hex | ⌥⌘1 / ⌥⌘2 | Settings | ⌘, |
 
+Inside the floating workspace: ⌘N new draft, ⌘S save, ⌘W close tab, ⌃⇥ next tab, ⇧⌘V source / preview, ⌘B sidebar, ⌘[ / ⌘] back / forward, Esc hide.
+
 ## Configuration
 
-**Settings** (⌘,) controls the appearance (light, dark or system), whether hidden files are shown, names that are always hidden (for example `.git` and `.DS_Store`, wildcards allowed), folders skipped by search (for example `node_modules`), whether `.gitignore` is respected, auto-save, word wrap, the minimap, auto-closing of brackets and quotes, and whether the Markdown preview loads images from the web.
+**Settings** (⌘,) controls the appearance (light, dark or system), hidden files and names that are always hidden (for example `.git` and `.DS_Store`, wildcards allowed), folders skipped by search (for example `node_modules`), whether `.gitignore` is respected, auto-save, word wrap, the minimap, auto-closing of brackets and quotes, whether the Markdown preview loads images from the web, and the floating workspace's shortcut, folders and hide-on-blur behaviour.
 
 **FeatherView → Default Apps…** lets you choose which file types open in FeatherView when double-clicked in Finder; deselecting a type restores the previous application. Installing FeatherView never changes a default by itself.
 
@@ -160,8 +178,8 @@ Scrolling upward in a terminal pauses follow mode; returning to the bottom resum
 ## Project structure
 
 ```
-src/Support   Localization, split container and tab drag and drop
-src/App       Application delegate, window, menus, tabs and document management, settings
+src/Support   Localization, global shortcut, split container and tab drag and drop
+src/App       Application delegate, window, menus, tabs and documents, floating workspace, settings
 src/Editor    Text buffer (piece table), editor view, syntax highlighting
 src/Files     File tree, folder watching, traversal and filtering, file operations, type detection
 src/Search    Workspace search, Quick Open
@@ -169,8 +187,9 @@ src/Preview   Markdown, HTML, table, tree and notebook views; the Excel workbook
 src/Viewers   Image, SVG, PDF, hex, SQLite, archive, spreadsheet and Word viewers
 src/Terminal  PTY sessions, escape parsing, cell grid, terminal view and panel
 Resources     Localized strings (en, zh-Hans)
-tests         Eight suites: logic, Markdown, terminal core/input, editing, live views, app lifecycle, file tree
-scripts       Installation, release packaging, benchmark, localization check
+tests         Ten suites, from logic and Markdown parsing to live windows, terminals and the floating workspace
+tools         Application icon, and the README screenshots (make screenshots)
+scripts       Installation, release packaging, screenshots, benchmark, localization check
 ```
 
 Design decisions are described in [docs/architecture.md](docs/architecture.md). Development conventions, including how to add or change user-facing text, are in [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -8,8 +8,9 @@ FeatherView 是基于 AppKit 的 Objective-C 应用，没有第三方依赖，�
 
 ```
 src/
-  Support/   本地化（FTL / FTLP）、FTSplitView、FTTabDrag 与 FTTabDropView
-  App/       应用入口、窗口、菜单、标签页与文档管理（ContentController）、设置、欢迎页、默认打开方式
+  Support/   本地化（FTL / FTLP）、全局快捷键（FTHotKey）、FTSplitView、FTTabDrag 与 FTTabDropView
+  App/       应用入口、窗口、菜单、标签页与文档管理（ContentController）、浮窗工作区（FloatPanel）、
+             设置与快捷键录制、欢迎页、默认打开方式
   Editor/    文本编辑器：PieceTable 缓冲区；TextEditorView（绘制、输入、自动换行、小地图、搜索）；
              语法高亮；标签栏
   Files/     文件树、目录遍历与过滤、文件操作、类型识别、文件图标
@@ -18,10 +19,10 @@ src/
   Viewers/   图片、SVG、PDF、十六进制、SQLite、压缩包查看器
   Terminal/  TSession（PTY 与生命周期）、VTEscape、TScreen、TerminalView 与 TerminalPanel
 Resources/   各语言的 <lang>.lproj 字符串表
-tests/       九个测试程序：纯 Foundation 逻辑、Markdown 解析、终端内核、编辑操作、
-             真实视图、应用终端生命周期、终端输入路由、文件树与侧边栏、标签拖拽
-tools/       以代码绘制的应用图标
-scripts/     安装、发布打包、资源占用对比、本地化检查、Info.plist 文档类型生成
+tests/       十个测试程序：纯 Foundation 逻辑、Markdown 解析、终端内核、编辑操作、
+             真实视图、应用终端生命周期、终端输入路由、文件树与侧边栏、标签拖拽、浮窗工作区
+tools/       以代码绘制的应用图标；从真实窗口截取的 README 截图
+scripts/     安装、发布打包、截图、资源占用对比、本地化检查、Info.plist 文档类型生成
 docs/        本文档与资源占用对比
 ```
 
@@ -61,7 +62,9 @@ docs/        本文档与资源占用对比
 
 每个编辑器 `PaneView` 拥有自己的标签条、查找条和活动内容。按对象身份连接的回调、`_paneActive` 和 `Doc.pane` 重编号，使查看器在切换焦点时保持挂载，移除左侧或中间栏后其余标签仍被保留。`FTTabDrag` 使用进程内令牌和主窗口鼠标拖动会话：标签条显示插入线并负责排序，栏主体显示半栏宽的分栏预览并负责分栏 / 合并；标题条和查找条不会被蓝色预览覆盖。HTML 与终端子视图不会吞掉拖动，Esc、窗口失焦和关闭窗口会安全取消。源栏为空时移除，编辑器栏位分配随会话保存。`TerminalColumnState` 独立拥有宿主视图和会话标签数组，面板从控制器取得每个会话的唯一视图。普通新建终端会追加为当前栏中的标签；3 栏上限不限制会话数量。
 
-**侧边栏作为整体隐藏。** `AppDelegate` 将整个“文件 / 搜索”侧边栏放在外层 `NSSplitView` 中。标题栏按钮和 ⌘B 可隐藏或显示侧边栏，并在窗口可用空间内恢复原宽度。“文件树”（⇧⌘E）和工作区搜索（⇧⌘F）会显示侧边栏并选中对应标签。`FileTree` 持有文件树上方的原生**全部折叠**文字按钮；递归折叠期间抑制选择回调，避免隐藏嵌套行时重新展开文件夹或切换当前文档。已打开的文档保持完整。
+**侧边栏作为整体隐藏。** `AppDelegate` 将整个“文件 / 搜索”侧边栏放在外层 `NSSplitView` 中。标题栏按钮和 ⌘B 可隐藏或显示侧边栏，并在窗口可用空间内恢复原宽度。“文件树”（⌃⌘1）和工作区搜索（⇧⌘F）会显示侧边栏并选中对应标签。`FileTree` 持有文件树上方的原生**全部折叠**文字按钮；递归折叠期间抑制选择回调，避免隐藏嵌套行时重新展开文件夹或切换当前文档。已打开的文档保持完整。
+
+**浮窗工作区是第二个、更小的工作区。** `FloatPanel` 是位于浮动窗口层级、加入所有桌面（Space）的工具型 `NSPanel`。它不复用承载终端、分栏和标签拖拽的 `ContentController`，而是让每个标签页成为一个 `FloatDoc`，各自拥有 `TextEditorView` 与 `MarkupContainer`，或只读的图片 / PDF 视图。它有自己的 `FileTree` 和 `FileWatcher`，监视自己的文件夹，两棵文件树互不感知对方的变化。显示 / 隐藏快捷键通过 Carbon 的 `RegisterEventHotKey` 注册（`FTHotKey`），其他应用在前台时同样有效，且无需辅助功能权限；因此对应的菜单项不设快捷键，否则两者会同时触发。面板在 `performKeyEquivalent:` 中处理自己的快捷键（⌘S、⌘W、⌘N、⇧⌘V 等），面板为键窗口时停用属于主窗口的命令，避免它们作用于用户没在看的窗口。主窗口中有未保存修改的文件，不会在面板中从磁盘显示。失焦自动隐藏同时监听面板失去键窗口、其他窗口成为键窗口、应用失去前台和桌面切换，并在面板自己的表单或提示框显示期间保持不动。草稿以 Application Support 中的文件作为后备，随面板的标签页一起恢复。
 
 **用 FSEvents 监视工作区。** `FileWatcher` 报告工作区文件夹下的变化，以半秒为单位合并，并忽略 `.git`、`node_modules` 等跳过的文件夹。文件树随后在后台队列重新读取已展开的文件夹，只有列表变化时才刷新。
 
@@ -90,6 +93,8 @@ make test
 - `build/file_tree_tests`：原生文件夹与展开控件点击、递归全部折叠且不改变已打开文档和未保存修改、折叠后刷新、侧边栏隐藏 / 显示与宽度恢复、显示“文件 / 搜索”标签，以及空根目录。
 - `build/tab_drag_tests`：通过真实主窗口的鼠标事件队列验证编辑器 / 终端排序、分栏、合并、面板 / 编辑器迁移、HTML 预览、取消操作、半栏预览区域和窗口布局稳定性；确认原 PTY 在移动后仍可执行命令。
 
-`make sanitize` 用 AddressSanitizer 和 UndefinedBehaviorSanitizer 构建并运行全部九个测试程序；`make analyze` 运行 clang 静态分析器，有任何警告即失败。
+- `build/float_panel_tests`：浮窗工作区——显示与隐藏、面板自身的快捷键、窗口位置与文件夹及标签页的持久化、标签页与草稿、自动保存与磁盘冲突、链接与后退 / 前进、图片和 PDF、主窗口命令在面板中保持停用、焦点移到其他窗口 / 应用 / 桌面时自动隐藏、全局快捷键和设置页。迭代时可用 `FLOAT_ONLY=<测试名>` 只运行其中一个。
+
+`make sanitize` 用 AddressSanitizer 和 UndefinedBehaviorSanitizer 构建并运行全部十个测试程序；`make analyze` 运行 clang 静态分析器，有任何警告即失败。
 
 测试使用独立剪贴板、可注入的回收站处理器和临时目录，不使用用户的剪贴板、废纸篓、未命名文档备份或真实设置。终端启动与孤儿回收测试必须在创建或回收会话前，将 `FEATHERVIEW_TERMINAL_PIDS_DIR` 设为隔离的绝对目录。

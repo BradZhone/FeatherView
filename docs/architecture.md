@@ -8,9 +8,9 @@ FeatherView is an Objective-C application built on AppKit. It has no third-party
 
 ```
 src/
-  Support/   Localization (FTL / FTLP), FTSplitView, FTTabDrag and FTTabDropView
-  App/       Entry point, window, menus, tab and document management (ContentController), settings,
-             welcome page, default-app selection
+  Support/   Localization (FTL / FTLP), global hot key (FTHotKey), FTSplitView, FTTabDrag and FTTabDropView
+  App/       Entry point, window, menus, tab and document management (ContentController), floating
+             workspace (FloatPanel), settings and shortcut recorder, welcome page, default-app selection
   Editor/    Text editor: PieceTable buffer; TextEditorView (drawing, input, soft wrap, minimap, search);
              syntax highlighting; tab bar
   Files/     File tree, directory traversal and filtering, file operations, type detection, file icons
@@ -19,10 +19,11 @@ src/
   Viewers/   Image, SVG, PDF, hex, SQLite and archive viewers
   Terminal/  TSession (PTY and lifecycle), VTEscape, TScreen, TerminalView and TerminalPanel
 Resources/   <lang>.lproj string tables
-tests/       Nine test programs: Foundation-only logic, Markdown parsing, terminal core, editing commands,
-             live views, application terminal lifecycle, terminal input routing, file tree/sidebar and tab dragging
-tools/       Application icon, drawn in code
-scripts/     Installation, release packaging, benchmark, localization check, Info.plist document types
+tests/       Ten test programs: Foundation-only logic, Markdown parsing, terminal core, editing commands,
+             live views, application terminal lifecycle, terminal input routing, file tree/sidebar,
+             tab dragging and the floating workspace
+tools/       Application icon, drawn in code; README screenshots, captured from the real window
+scripts/     Installation, release packaging, screenshots, benchmark, localization check, Info.plist document types
 docs/        This document and the benchmark
 ```
 
@@ -62,7 +63,9 @@ Termination is idempotent: verified session members and descendants receive HUP,
 
 Each editor `PaneView` owns its tab strip, find bar and active content. Identity-based callbacks, `_paneActive` and `Doc.pane` reindexing keep viewers mounted on focus changes and retain surviving tabs when a left or middle column is removed. `FTTabDrag` uses a process-local token and a main-window mouse-event session. Tab strips show insertion lines for moving and reordering; body edges show a half-body split preview and the center shows a merge preview. Target discovery uses visible view geometry, so HTML and terminal child views cannot consume the gesture, and no drag view is inserted into the outer `NSSplitView`. Headers and find bars stay outside the blue preview; Escape, application deactivation and window closing cancel safely. Empty source columns are removed and editor column assignments are saved with the session. `TerminalColumnState` independently owns a host and session tabs, and the panel obtains each canonical view from the controller. A regular new terminal adds a tab to the current column; the three-column limit does not limit session count.
 
-**The sidebar hides as one unit.** `AppDelegate` keeps the entire Files/Search sidebar in the outer `NSSplitView`. The title-bar button and ⌘B hide or show it, retaining its previous width within the available window space. File Tree (⇧⌘E) and workspace search (⇧⌘F) reveal it and select the corresponding tab. `FileTree` owns the native **Collapse All** text button above the outline; recursive collapse suppresses selection callbacks so hiding nested rows cannot reopen folders or replace the active document. It leaves open documents intact.
+**The sidebar hides as one unit.** `AppDelegate` keeps the entire Files/Search sidebar in the outer `NSSplitView`. The title-bar button and ⌘B hide or show it, retaining its previous width within the available window space. File Tree (⌃⌘1) and workspace search (⇧⌘F) reveal it and select the corresponding tab. `FileTree` owns the native **Collapse All** text button above the outline; recursive collapse suppresses selection callbacks so hiding nested rows cannot reopen folders or replace the active document. It leaves open documents intact.
+
+**The floating workspace is a second, smaller workspace.** `FloatPanel` is a utility `NSPanel` at the floating window level that joins every Space. It does not reuse `ContentController`, which carries terminals, splits and tab dragging; instead each tab is a `FloatDoc` with its own `TextEditorView` and `MarkupContainer`, or a read-only image or PDF view. It has its own `FileTree` and `FileWatcher` on its own folder, so the two trees never see each other's changes. The show/hide shortcut is a Carbon `RegisterEventHotKey` registration (`FTHotKey`), which works while another app is in front and needs no accessibility permission; the menu item therefore carries no key equivalent, or both would fire. The panel takes its own shortcuts (⌘S, ⌘W, ⌘N, ⇧⌘V…) in `performKeyEquivalent:`, and commands that belong to the main window are disabled while it is key, so they never act on a window the reader is not looking at. A file the main window holds with unsaved edits is not shown from disk in the panel. Hide-on-blur listens for the panel resigning key, any other window becoming key, the app deactivating and a Space change, and stays put while one of its own sheets or alerts is up. Drafts are backed by files in Application Support and restored with the panel's tabs.
 
 **The workspace is watched with FSEvents.** `FileWatcher` reports changes under the workspace folder, coalesced over half a second and ignoring skipped folders such as `.git` and `node_modules`. The tree then re-reads the folders it has already shown on a background queue and reloads only if a listing changed.
 
@@ -91,6 +94,8 @@ make test
 - `build/file_tree_tests`: native folder and disclosure clicks, recursive Collapse All without changing open documents or unsaved edits, refresh after collapse, sidebar hide/show and width restoration, Files/Search reveal, and empty roots.
 - `build/tab_drag_tests`: queued mouse-event tests through the real main window for editor/terminal reordering, splitting, merging, panel/editor migration, HTML previews, cancellation, half-body preview geometry and stable window layout; verifies the original PTY still executes after moving.
 
-`make sanitize` builds and runs all nine test programs with AddressSanitizer and UndefinedBehaviorSanitizer; `make analyze` runs the clang static analyzer and fails on any finding.
+- `build/float_panel_tests`: the floating workspace — show and hide, its own keys, persistence of frame, folders and tabs, tabs and drafts, auto-save and on-disk conflicts, links and back/forward, images and PDFs, main-window commands staying off, hide-on-blur from other windows, apps and Spaces, the global shortcut and the settings section. `FLOAT_ONLY=<test name>` runs one of them while iterating.
+
+`make sanitize` builds and runs all ten test programs with AddressSanitizer and UndefinedBehaviorSanitizer; `make analyze` runs the clang static analyzer and fails on any finding.
 
 Tests use private pasteboards, an injectable trash handler and temporary directories instead of the user's clipboard, Trash, untitled-document backups or real settings. Terminal spawning and orphan-recovery tests must set `FEATHERVIEW_TERMINAL_PIDS_DIR` to an isolated absolute directory before creating or sweeping sessions.
