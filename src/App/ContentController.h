@@ -8,9 +8,10 @@ typedef NS_ENUM(NSInteger, AutoSaveMode) {
     AutoSaveOnFocusChange,     // when switching tabs, apps or windows
 };
 
-// Right-hand pane: tab strip + active viewer + find/replace bar + status bar.
-// Text tabs keep their editor (and undo history) alive; image / Quick Look / hex
-// viewers of background tabs are released and rebuilt when the tab is activated.
+// Right-hand side: 1–3 editor columns (each a tab strip + active viewer + find/replace bar),
+// the terminal panel and the status bar. Text tabs keep their editor (and undo history) alive;
+// image / Quick Look / hex viewers of background tabs are released and rebuilt when the tab is
+// activated.
 @interface ContentController : NSObject <NSSearchFieldDelegate, NSTextFieldDelegate>
 @property (nonatomic, readonly) NSView *view;
 @property (nonatomic, strong) NSView *emptyView;              // shown when no tab is open
@@ -19,6 +20,9 @@ typedef NS_ENUM(NSInteger, AutoSaveMode) {
 @property (nonatomic, readonly) NSArray<NSString *> *openPaths;     // untitled tabs: their backup file
 @property (nonatomic, readonly) NSUInteger tabCount, dirtyCount;
 @property (nonatomic) BOOL previewEnabled;                     // VSCode-style preview tab (default YES)
+// A link clicked in a rendered preview navigates the same tab (default) instead of opening its
+// own. A tab with unsaved edits is never replaced: that link opens a tab of its own regardless.
+@property (nonatomic) BOOL followsLinksInPlace;
 @property (nonatomic) BOOL showsMinimap;                       // applies to every open editor (default YES)
 - (void)redrawEditors;                                           // after a drawing setting changed
 @property (nonatomic) BOOL wordWrap;                           // applies to every open editor (default NO)
@@ -26,6 +30,10 @@ typedef NS_ENUM(NSInteger, AutoSaveMode) {
 @property (nonatomic, copy) void (^onActivate)(NSString *path);// active tab changed
 // Tests set this to answer save/discard prompts without a modal alert.
 @property (nonatomic, copy) NSModalResponse (^alertHandler)(NSAlert *alert);
+// "Move to Floating Workspace" on a tab: canOpenInFloat answers whether the panel can show that
+// file, so the item only appears when it can; openInFloat hands it over and brings the panel up.
+@property (nonatomic, copy) BOOL (^canOpenInFloat)(NSString *path);
+@property (nonatomic, copy) void (^openInFloat)(NSString *path);
 
 // preview: reuse the single preview tab (single click). focus: move keyboard focus to the viewer.
 - (void)openPath:(NSString *)path preview:(BOOL)preview focus:(BOOL)focus;
@@ -48,6 +56,9 @@ typedef NS_ENUM(NSInteger, AutoSaveMode) {
 - (NSDictionary *)sessionState;
 - (void)restoreSession:(NSDictionary *)state;
 - (void)checkExternalChanges;
+// Is this file open here with edits not yet written out? The floating workspace asks before showing
+// a file from disk, which would otherwise present older text as if it were the file.
+- (BOOL)hasUnsavedEditsForPath:(NSString *)path;
 
 // Untitled documents (⌘N): "未命名-N" tabs whose text lives in a backup file until the user saves it somewhere.
 // They stay with the workspace (switching away or quitting keeps them, nothing is asked); only closing such a
@@ -102,12 +113,30 @@ typedef NS_ENUM(NSInteger, AutoSaveMode) {
 - (BOOL)flushAutoSave;                                          // NO if some file could not be saved
 @property (nonatomic, readonly) NSString *statusText;
 
+// Immersive preview: the rendered view alone fills the window, without tabs, columns, the status
+// bar or the terminal panel. The preview keeps its scroll position and loaded state throughout.
+// Where in-place link jumps have been, per tab, with the reading position of each step. Only
+// in-place jumps are recorded: a link that opened its own tab left the first one as it was.
+@property (nonatomic, readonly) BOOL canGoBack, canGoForward;
+- (void)goBack;
+- (void)goForward;
+
+@property (nonatomic, readonly) BOOL canPreviewFullScreen;   // a rendered markup view is showing
+@property (nonatomic, readonly) BOOL previewFullScreen;
+- (void)setPreviewFullScreen:(BOOL)on;
+- (void)togglePreviewFullScreen;
+// The window owner hides its own chrome (the sidebar) while this is on; it is outside this view.
+@property (nonatomic, copy) void (^onPreviewFullScreenChange)(BOOL on);
+
 // Zoom follows what is shown: image / PDF zoom, Markdown / HTML preview scale, or the editor font size.
 @property (nonatomic, readonly) BOOL canZoom;
 - (void)zoomIn;
 - (void)zoomOut;
 - (void)zoomReset;                       // fit (image, PDF) or 100% / default font size
 - (void)zoomActualSize;
+// ⌘ + wheel over the content area. YES when the event was consumed as a zoom, so it must not also
+// scroll. Images and PDFs keep their own continuous zoom around the pointer and handle it themselves.
+- (BOOL)zoomByScrollWheel:(NSEvent *)event;
 @property (nonatomic, readonly) BOOL activeCanRotate;
 - (void)rotate:(NSInteger)quarterTurns;
 @property (nonatomic, readonly) PDFPreview *activePDF;
@@ -117,4 +146,14 @@ typedef NS_ENUM(NSInteger, AutoSaveMode) {
 - (void)togglePDFTwoPages;
 - (void)openInDefaultApp;
 - (BOOL)findInActive:(NSString *)text backward:(BOOL)backward;
+
+// Split view: 1–3 editor columns, each with its own tabs; the terminal panel has its own
+// 1–3 columns with independent tabs. Drag tabs to a column's edges to split, or its centre to merge.
+// Expansion defaults to off; double-click a tab or use ⌃⌘M to toggle expansion and stored widths.
+@property (nonatomic, readonly) NSInteger paneCount;      // editor columns (1..3)
+- (void)splitEditor;                                      // ⌘\: the active file opens again in a new column
+- (void)focusPane:(NSInteger)i;                           // ⌃1/⌃2/⌃3: focus column i (0-based)
+- (void)toggleMaximize;                                   // ⌃⌘M on the focused area (columns or terminal panel)
+@property (nonatomic, readonly) BOOL canToggleMaximize;   // the focused area has more than one column
+@property (nonatomic, readonly) BOOL focusedAreaMaximized;
 @end

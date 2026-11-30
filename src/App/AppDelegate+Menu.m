@@ -6,6 +6,19 @@
 #import "DefaultAppsPanel.h"
 #import "Settings.h"
 #import "SettingsWindow.h"
+#import "TerminalView.h"
+
+// Menu lookup precedes keyDown:. Give a focused terminal first refusal for its control/function
+// keys, while Command shortcuts and app controls such as Ctrl+` / Ctrl+1 stay in the menus.
+@interface FTMainMenu : NSMenu
+@end
+@implementation FTMainMenu
+- (BOOL)performKeyEquivalent:(NSEvent *)e {
+    NSResponder *fr = NSApp.keyWindow.firstResponder;
+    if ([fr isKindOfClass:TerminalView.class] && [(TerminalView *)fr performKeyEquivalent:e]) return YES;
+    return [super performKeyEquivalent:e];
+}
+@end
 
 static const NSInteger kContextTag = 7001;
 
@@ -97,12 +110,23 @@ static __weak NSResponder *gFocusOverride;
                     item(FTL(@"PDF Thumbnails"), @selector(togglePDFThumbsAction:), @"t", C | O),
                     item(FTL(@"PDF Two Pages"), @selector(togglePDFTwoPagesAction:), nil, 0),
                     NSMenuItem.separatorItem,
+                    item(FTL(@"Split Editor"), @selector(splitEditor:), @"\\", C),
+                    item(FTL(@"Focus Pane 1"), @selector(focusPane:), @"1", NSEventModifierFlagControl),
+                    item(FTL(@"Focus Pane 2"), @selector(focusPane:), @"2", NSEventModifierFlagControl),
+                    item(FTL(@"Focus Pane 3"), @selector(focusPane:), @"3", NSEventModifierFlagControl),
+                    item(FTL(@"Maximize Split"), @selector(toggleMaximizeSplit:), @"m", C | K),
+                    NSMenuItem.separatorItem,
                     item(FTL(@"Show Terminal Panel"), @selector(toggleTerminalPanel:), @"`", NSEventModifierFlagControl),
                     item(FTL(@"New Terminal"), @selector(newTerminal:), @"t", C | O),
                     item(FTL(@"Open Terminal Here"), @selector(openTerminalHere:), nil, 0),
                     item(FTL(@"Preview (Markdown, Tables, JSON…)"), @selector(togglePreview:), @"v", C | S),
                     item(FTL(@"Side-by-Side Preview"), @selector(splitPreview:), @"v", C | O),
                     item(FTL(@"Source Only"), @selector(sourceOnly:), nil, 0),
+                    // ⌃⌘F, the system's own full-screen shortcut: ⇧⌘Return already inserts a line.
+                    item(FTL(@"Full Screen Preview"), @selector(togglePreviewFullScreen:), @"f", C | K),
+                    // ⌃⌘ rather than plain ⌘: ⌘← / ⌘→ move the caret in the source editor.
+                    item(FTL(@"Back"), @selector(goBackAction:), [NSString stringWithFormat:@"%C", (unichar)NSLeftArrowFunctionKey], C | K),
+                    item(FTL(@"Forward"), @selector(goForwardAction:), [NSString stringWithFormat:@"%C", (unichar)NSRightArrowFunctionKey], C | K),
                     NSMenuItem.separatorItem,
                     item(FTL(@"Word Wrap"), @selector(toggleWordWrap:), @"z", C | O),     // not ⌥Z: that types Ω, or ż on Polish keyboards
                     item(FTL(@"Show Minimap"), @selector(toggleMinimap:), @"m", NSEventModifierFlagCommand | NSEventModifierFlagOption),
@@ -115,8 +139,15 @@ static __weak NSResponder *gFocusOverride;
                     item(FTL(@"Fold All"), @selector(foldAll:), @"[", C | O | S),
                     item(FTL(@"Unfold All"), @selector(unfoldAll:), @"]", C | O | S),
                     NSMenuItem.separatorItem,
-                    item(FTL(@"File Tree"), @selector(showFilesTab:), @"e", C | S),
+                    // ⌃⌘1, freeing ⇧⌘E for the floating workspace's global shortcut below.
+                    item(FTL(@"File Tree"), @selector(showFilesTab:), @"1", C | K),
+                    item(FTL(@"Hide Sidebar"), @selector(toggleFileSidebar:), @"b", C),
                     item(FTL(@"Search"), @selector(searchWorkspace:), nil, 0),
+                    // No key equivalent: its shortcut is a system-wide hot key, which stays claimed
+                    // while this app is in front too. A menu item on the same combination would run
+                    // as well, toggling the panel twice. validateMenuItem: shows the hot key in the
+                    // title instead, so it is still discoverable.
+                    item(FTL(@"Floating Workspace"), @selector(toggleFloatPanel:), nil, 0),
                     NSMenuItem.separatorItem,
                     item(FTL(@"Automatic"), @selector(viewAuto:), @"0", C | O),
                     item(FTL(@"As Text"), @selector(viewText:), @"1", C | O),
@@ -130,7 +161,7 @@ static __weak NSResponder *gFocusOverride;
                       NSMenuItem.separatorItem,
                       item(FTL(@"Bring All to Front"), @selector(arrangeInFront:), nil, 0)]],
     ];
-    NSMenu *bar = [NSMenu new];
+    NSMenu *bar = [FTMainMenu new];
     for (NSArray *m in spec) {
         NSMenuItem *top = [NSMenuItem new];
         BOOL editorOnly = [m[0] isEqualToString:FTL(@"Selection")];
@@ -147,6 +178,8 @@ static __weak NSResponder *gFocusOverride;
             plus.hidden = YES;
             plus.allowsKeyEquivalentWhenHidden = YES;
             [sub addItem:plus];
+            NSInteger paneTag = 0;
+            for (NSMenuItem *i in sub.itemArray) if (i.action == @selector(focusPane:)) i.tag = paneTag++;   // 0-based columns
         }
         top.submenu = sub;
         [bar addItem:top];
@@ -204,7 +237,7 @@ static __weak NSResponder *gFocusOverride;
     NSMutableArray *a = [@[item(FTL(@"Next Tab"), @selector(nextTab:), right, C | O),
                            item(FTL(@"Previous Tab"), @selector(previousTab:), left, C | O),
                            NSMenuItem.separatorItem,
-                           item(FTL(@"Keep Open (Pin Preview Tab)"), @selector(pinTab:), nil, 0),
+                           item(FTL(@"Keep Open (Pin Preview Tab)"), @selector(pinPreviewTab:), nil, 0),
                            item(FTL(@"Single Click Opens a Preview Tab"), @selector(togglePreviewTabs:), nil, 0),
                            NSMenuItem.separatorItem] mutableCopy];
     for (int i = 1; i <= 9; i++) {
@@ -225,7 +258,9 @@ static __weak NSResponder *gFocusOverride;
                             item(FTL(@"Move to Trash"), @selector(trashItem:), nil, 0),
                             NSMenuItem.separatorItem,
                             item(FTL(@"Show in Finder"), @selector(revealInFinder:), nil, 0),
-                            item(FTL(@"Copy Path"), @selector(copyItemPath:), nil, 0)]) { i.tag = kContextTag; [m addItem:i]; }
+                            item(FTL(@"Copy Path"), @selector(copyItemPath:), nil, 0),
+                            NSMenuItem.separatorItem,
+                            item(FTL(@"Open in Floating Workspace"), @selector(openInFloatPanel:), nil, 0)]) { i.tag = kContextTag; [m addItem:i]; }
     m.delegate = self;
     return m;
 }
@@ -304,8 +339,60 @@ static __weak NSResponder *gFocusOverride;
     if (_tree.rootPath) [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[[NSURL fileURLWithPath:_tree.rootPath]]];
 }
 
+// Commands the floating workspace has no answer for. A nil-target menu item reaches this delegate
+// whatever window is in front, so with the panel focused ⌥⌘T opened a terminal in the main window
+// and ⌘\ split its editor — work done somewhere the reader wasn't looking. Those items are turned
+// off instead, which also stops their shortcuts.
+- (BOOL)floatPanelHasNoAnswerFor:(SEL)a {
+    // The gate: only while the panel is the window in front, so a nil-target command routes to it.
+    if (!_float.visible || !_float.panel.isKeyWindow) return NO;
+    return [self commandIsMainWindowOnly:a];
+}
+
+// The policy, apart from the gate, so it can be checked without a real key window.
+- (BOOL)commandIsMainWindowOnly:(SEL)a {
+    static NSArray<NSString *> *mainWindowOnly;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        mainWindowOnly = @[
+            // terminals, columns, tabs and the workspace all belong to the main window
+            @"newTerminal:", @"openTerminalHere:", @"toggleTerminalPanel:",
+            @"splitEditor:", @"focusPane:", @"toggleMaximizeSplit:",
+            @"closeTab:", @"closeOtherTabs:", @"closeAllTabs:", @"reopenClosedTab:",
+            @"nextTab:", @"previousTab:", @"firstTab:", @"lastTab:", @"pinPreviewTab:",
+            @"openFolder:", @"switchWorkspace:", @"openRecent:", @"clearRecent:",
+            @"quickOpen:", @"searchWorkspace:", @"showFilesTab:", @"toggleFileSidebar:",
+            @"newFile:", @"newWindow:", @"splitPreview:", @"togglePreviewFullScreen:",
+            @"saveAllDocuments:", @"revealRootInFinder:", @"renameItem:", @"trashItem:",
+            @"copyItemPath:", @"promptGoToLine:", @"showReplace:",
+            @"viewAuto:", @"viewText:", @"viewHex:", @"viewQuickLook:",
+            @"togglePDFThumbsAction:", @"togglePDFTwoPagesAction:", @"openInDefaultApp:",
+        ];
+    });
+    return [mainWindowOnly containsObject:NSStringFromSelector(a)];
+}
+
 - (BOOL)validateMenuItem:(NSMenuItem *)mi {
     SEL a = mi.action;
+    // Before anything else: with the panel in front, a command meant for the main window is off.
+    if ([self floatPanelHasNoAnswerFor:a]) return NO;
+    if (a == @selector(toggleFileSidebar:)) { mi.title = _sidebar.hidden ? FTL(@"Show Sidebar") : FTL(@"Hide Sidebar"); return YES; }
+    if (a == @selector(toggleFloatPanel:)) {
+        mi.state = _float.visible ? NSControlStateValueOn : NSControlStateValueOff;
+        // The shortcut is a global hot key, so it can't be the item's key equivalent; showing it in
+        // the title is how the reader finds out what it is. A refused one is said so plainly.
+        NSString *s = _float.shortcut;
+        mi.title = !s.length ? FTL(@"Floating Workspace")
+                 : _float.shortcutRegistered ? [NSString stringWithFormat:FTL(@"Floating Workspace (%@)"), s]
+                 : [NSString stringWithFormat:FTL(@"Floating Workspace (%@ unavailable)"), s];
+        return YES;
+    }
+    if (a == @selector(splitEditor:)) return _content.tabCount > 0 && _content.paneCount < 3;
+    if (a == @selector(focusPane:)) return (NSUInteger)mi.tag < (NSUInteger)_content.paneCount;
+    if (a == @selector(toggleMaximizeSplit:)) {
+        mi.state = _content.focusedAreaMaximized ? NSControlStateValueOn : NSControlStateValueOff;
+        return _content.canToggleMaximize;
+    }
     if (a == @selector(toggleTerminalPanel:)) { mi.state = _content.terminalPanelVisible ? NSControlStateValueOn : NSControlStateValueOff; return YES; }
     if (a == @selector(newTerminal:)) return YES;
     if (a == @selector(openTerminalHere:)) return _tree.rootPath != nil;
@@ -326,7 +413,7 @@ static __weak NSResponder *gFocusOverride;
     if (a == @selector(closeAllTabs:)) return tabs > 0;
     if (a == @selector(closeOtherTabs:) || a == @selector(nextTab:) || a == @selector(previousTab:)) return tabs > 1;
     if (a == @selector(selectTabByNumber:)) return mi.tag == 9 ? tabs > 0 : (NSUInteger)mi.tag <= tabs;
-    if (a == @selector(pinTab:)) return tabs > 0;
+    if (a == @selector(pinPreviewTab:)) return tabs > 0;
     if (a == @selector(renameItem:))
         return targets.count == 1 && ![target isEqualToString:_tree.rootPath];
     if (a == @selector(trashItem:)) {
@@ -342,6 +429,16 @@ static __weak NSResponder *gFocusOverride;
         return targets.count > 0;
     }
     if (a == @selector(revealInFinder:)) return targets.count > 0;
+    // A folder sets the panel's workspace; a file opens in it. Enabled when the selection has a
+    // folder, or a file the panel can show itself (not an archive or a video, which it can't).
+    if (a == @selector(openInFloatPanel:)) {
+        NSFileManager *fm = NSFileManager.defaultManager;
+        for (NSString *p in targets) {
+            BOOL dir = NO;
+            if ([fm fileExistsAtPath:p isDirectory:&dir] && (dir || [self.floatPanel canShow:p])) return YES;
+        }
+        return NO;
+    }
     if (a == @selector(setAutoSave:)) { mi.state = mi.tag == _content.autoSaveMode ? NSControlStateValueOn : NSControlStateValueOff; return YES; }
     if (a == @selector(setAppearanceMode:)) {
         mi.state = mi.tag == [NSUserDefaults.standardUserDefaults integerForKey:@"appearance"] ? NSControlStateValueOn : NSControlStateValueOff;
@@ -353,6 +450,12 @@ static __weak NSResponder *gFocusOverride;
         mi.state = _content.activeIsMarkup && l == mine ? NSControlStateValueOn : NSControlStateValueOff;
         return _content.activeIsMarkup;
     }
+    if (a == @selector(togglePreviewFullScreen:)) {
+        mi.title = _content.previewFullScreen ? FTL(@"Exit Full Screen Preview") : FTL(@"Full Screen Preview");
+        return _content.canPreviewFullScreen;
+    }
+    if (a == @selector(goBackAction:)) return _content.canGoBack;
+    if (a == @selector(goForwardAction:)) return _content.canGoForward;
     BOOL pdf = _content.activePDF != nil;
     if (a == @selector(zoomInAction:) || a == @selector(zoomOutAction:) || a == @selector(zoomResetAction:) || a == @selector(zoomActualAction:)) {
         if (a == @selector(zoomResetAction:)) mi.title = (pdf || _content.activeImage) ? FTL(@"Fit to Window") : FTL(@"Default Size");
@@ -397,12 +500,40 @@ static __weak NSResponder *gFocusOverride;
 }
 - (void)reloadTree:(id)s { [_tree reload]; }
 - (void)toggleHidden:(id)s { FTSettings.shared.showHidden = !FTSettings.shared.showHidden; }
-- (void)showSettings:(id)s { [SettingsWindow.shared reloadFromSettings]; [SettingsWindow.shared showWindow:nil]; [SettingsWindow.shared.window makeKeyAndOrderFront:nil]; }
+- (void)showSettings:(id)s {
+    SettingsWindow *w = SettingsWindow.shared;
+    // Only the panel knows whether macOS gave it the combination; the window asks it so a refused
+    // shortcut is said out loud rather than being a key that does nothing.
+    __weak typeof(self) weakSelf = self;
+    w.floatShortcutStatus = ^NSString * {
+        AppDelegate *me = weakSelf;
+        FloatPanel *fp = me ? me.floatPanel : nil;
+        return fp.shortcut.length && !fp.shortcutRegistered ? fp.shortcutProblem : nil;
+    };
+    [w reloadFromSettings];
+    [w showWindow:nil];
+    [w.window makeKeyAndOrderFront:nil];
+}
 - (void)revealInFinder:(id)s {
     NSMutableArray *urls = [NSMutableArray array];
     for (NSString *p in [self targetPathsFrom:s]) [urls addObject:[NSURL fileURLWithPath:p]];
     if (urls.count) [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:urls];
 }
+// Send the right-clicked tree items to the floating workspace: a folder becomes its workspace, a
+// file opens as a tab in it. The panel comes up so the move is visible.
+- (void)openInFloatPanel:(id)s {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    FloatPanel *fp = self.floatPanel;
+    BOOL any = NO;
+    for (NSString *p in [self targetPathsFrom:s]) {
+        BOOL dir = NO;
+        if (![fm fileExistsAtPath:p isDirectory:&dir]) continue;
+        if (dir) { [fp addFolder:p]; any = YES; }
+        else if ([fp canShow:p]) { [fp openFile:p]; any = YES; }
+    }
+    if (any) [fp show];
+}
+
 - (void)copyItemPath:(id)s {
     NSArray *paths = [self targetPathsFrom:s];
     if (!paths.count) return;
@@ -457,6 +588,9 @@ static __weak NSResponder *gFocusOverride;
 }
 - (void)splitPreview:(id)s { _content.activeMarkupLayout = _content.activeMarkupLayout == MarkupSplit ? MarkupSource : MarkupSplit; }
 - (void)sourceOnly:(id)s { _content.activeMarkupLayout = MarkupSource; }
+- (void)togglePreviewFullScreen:(id)s { [_content togglePreviewFullScreen]; }
+- (void)goBackAction:(id)s { [_content goBack]; }
+- (void)goForwardAction:(id)s { [_content goForward]; }
 - (void)toggleTerminalPanel:(id)s {
     if (!_content.terminalPanelVisible && _content.terminalCount == 0)
         [self newTerminal:s];
@@ -469,6 +603,10 @@ static __weak NSResponder *gFocusOverride;
     NSString *dir = _tree.rootPath ?: NSHomeDirectory();
     [_content openTerminalAt:dir asTab:asTab];
 }
+
+- (void)splitEditor:(id)s { [_content splitEditor]; }
+- (void)focusPane:(NSMenuItem *)s { [_content focusPane:s.tag]; }
+- (void)toggleMaximizeSplit:(id)s { [_content toggleMaximize]; }
 
 - (void)openTerminalHere:(id)s {
     NSString *t = [self targetPathFrom:s];
@@ -510,7 +648,7 @@ static __weak NSResponder *gFocusOverride;
 - (void)nextTab:(id)s { [_content selectTabOffset:1]; }
 - (void)previousTab:(id)s { [_content selectTabOffset:-1]; }
 - (void)selectTabByNumber:(NSMenuItem *)s { [_content selectTabAtIndex:s.tag == 9 ? -1 : s.tag - 1]; }
-- (void)pinTab:(id)s { [_content pinActive]; }
+- (void)pinPreviewTab:(id)s { [_content pinActive]; }
 - (void)togglePreviewTabs:(id)s {
     _content.previewEnabled = !_content.previewEnabled;
     [NSUserDefaults.standardUserDefaults setBool:!_content.previewEnabled forKey:@"disablePreviewTabs"];

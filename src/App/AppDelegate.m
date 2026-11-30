@@ -17,6 +17,27 @@ static const CGFloat kSidebarW = 260;
 @end
 @implementation SidebarView
 - (BOOL)isFlipped { return YES; }
+- (void)drawRect:(NSRect)dirty {
+    [NSColor.windowBackgroundColor setFill];
+    NSRectFill(NSIntersectionRect(dirty, self.bounds));
+}
+@end
+
+@interface SidebarSplitView : NSSplitView
+@end
+
+@implementation SidebarSplitView
+- (void)drawDividerInRect:(NSRect)rect {
+    NSView *sidebar = self.subviews.firstObject;
+    BOOL hidden = sidebar.hidden;
+    [NSColor.windowBackgroundColor setFill];
+    NSRectFill(rect);
+    if (!hidden) {
+        [NSColor.separatorColor setFill];
+        NSRect line = NSMakeRect(NSMidX(rect), NSMinY(rect), 1, rect.size.height);
+        NSRectFill(line);
+    }
+}
 @end
 
 @implementation AppDelegate
@@ -62,6 +83,10 @@ static const CGFloat kSidebarW = 260;
         [self openRoot:root.stringByStandardizingPath];
     }
     [_content adoptUntitledBackups:self.orphanUntitledBackups];
+    // Built at launch, not on first use: its shortcut is a system-wide one and has to answer
+    // straight away, from whatever app is in front. The panel itself is cheap — no file tree is
+    // read until it has a folder, and no window is shown until it is asked for.
+    (void)self.floatPanel;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [ArchivePreview removeStaleExtractions]; [DocumentPreview removeStaleRenderings]; });
     [self openPendingFiles];
     [_win makeKeyAndOrderFront:nil];
@@ -96,6 +121,39 @@ static const CGFloat kSidebarW = 260;
     [_pendingFiles removeAllObjects];
     for (NSString *p in files) [self openFile:p];
 }
+
+// Built on first use: someone who never opens it pays nothing, and no second file tree or watcher
+// exists until then.
+- (FloatPanel *)floatPanel {
+    if (_float) return _float;
+    _float = [FloatPanel new];
+    __weak typeof(self) weakSelf = self;
+    // What the panel can't show itself — an image, a PDF, a file the main window is already
+    // holding unsaved edits in — goes to the main window, which has every viewer and that copy.
+    _float.onOpenElsewhere = ^(NSString *path) {
+        AppDelegate *me = weakSelf;
+        if (!me) return;
+        if (!me->_win.isVisible) { [me mainWindowWillReappear]; [me->_win makeKeyAndOrderFront:nil]; }
+        [NSApp activateIgnoringOtherApps:YES];
+        [me openFile:path];
+    };
+    _float.hasUnsavedEditsElsewhere = ^BOOL(NSString *path) {
+        AppDelegate *me = weakSelf;
+        return me ? [me->_content hasUnsavedEditsForPath:path] : NO;
+    };
+    // The main window keeps each file's modification time so it never overwrites a file changed
+    // behind its back. A save in the panel is such a change, so it is told to look again.
+    _float.onSaved = ^(NSString *path) {
+        AppDelegate *me = weakSelf;
+        [me->_content checkExternalChanges];
+    };
+    // Its tabs from the last session, now that its callbacks are in place. Done here rather than in
+    // the panel's own init so a restored file the panel can't show still has somewhere to go.
+    [_float restoreTabs];
+    return _float;
+}
+
+- (void)toggleFloatPanel:(id)sender { [self.floatPanel toggle]; }
 
 - (void)applicationDidBecomeActive:(NSNotification *)n {
     if (!_tree.rootPath) return;
@@ -134,24 +192,49 @@ static const CGFloat kSidebarW = 260;
 - (BOOL)performDragOperation:(id<NSDraggingInfo>)info { return [self openDroppedURLs:[self draggedURLs:info]]; }
 - (void)applicationWillResignActive:(NSNotification *)n {
     [_content flushAutoSave];          // switching to another app counts as a focus change
+    [_float flushAutoSave];            // the panel's tabs are editors too
     [self saveSession];
     [self updateTitle];
 }
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)app { return YES; }
 
+- (void)finishTerminalShutdown:(NSApplication *)app {
+    if ([TSession shutdownAllSessionsWithTimeout:0.1]) {
+        [app replyToApplicationShouldTerminate:YES];
+        return;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        [self finishTerminalShutdown:app];
+    });
+}
+
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
-    if (_sessionSaved) { [_content shutdownTerminals]; return NSTerminateNow; }   // window close already asked
-    if (![_content confirmCloseAll]) return NSTerminateCancel;
-    [self saveSession];
-    [_content shutdownTerminals];                        // end every shell before the process exits
-    return NSTerminateNow;
+    // The panel's own file is asked about too: it is a separate editor, and ⌘Q would otherwise
+    // drop its changes without a word. Only when it exists — nil answers NO and would cancel.
+    if (_float && ![_float confirmUnsavedBeforeClosing]) return NSTerminateCancel;
+    if (!_sessionSaved) {
+        if (![_content confirmCloseAll]) return NSTerminateCancel;
+        [self saveSession];
+    }
+    if ([TSession shutdownAllSessionsWithTimeout:3.0]) return NSTerminateNow;
+    // Keep the application alive until its shells are reaped and pending output is drained.
+    dispatch_async(dispatch_get_main_queue(), ^{ [self finishTerminalShutdown:app]; });
+    return NSTerminateLater;
 }
 
 - (BOOL)windowShouldClose:(NSWindow *)w {
+    if (w != _win) return YES;                 // the floating panel answers for itself
+    // Asked only when the panel exists: a message to nil answers NO, which would have refused
+    // every close in a session that never opened one.
+    if (_float && ![_float confirmUnsavedBeforeClosing]) return NO;
     if (![_content confirmCloseAll]) return NO;
     [self saveSession];
     _sessionSaved = YES;
+    [_content shutdownTerminals];
     [_content closeAllWithoutAsking];
+    // The panel goes down with the window. Left up it would keep the app alive with nothing but a
+    // floating workspace on screen, which has no menu bar of its own to get back from.
+    [_float hide];
     return YES;
 }
 
@@ -220,6 +303,9 @@ static const CGFloat kSidebarW = 260;
 - (void)applySettings:(NSNotification *)n {
     FTSettings *st = FTSettings.shared;
     [AppDelegate applyAppearance:st.appearance];
+    // Text colours in a cached render are dynamic and follow the appearance, but rasterized
+    // images (an SVG drawn in currentColor) are baked, so those renders are dropped.
+    [MarkdownPreview clearRenderCache];
     _content.autoSaveMode = (AutoSaveMode)st.autoSaveMode;
     _content.showsMinimap = st.showsMinimap;
     _content.wordWrap = st.wordWrap;
@@ -248,8 +334,32 @@ static const CGFloat kSidebarW = 260;
 - (void)showSidebarTab:(NSInteger)tab {
     _tabs.selectedSegment = tab;
     _treeScroll.hidden = tab != 0;
+    _treeHeader.hidden = tab != 0;
     _search.view.hidden = tab != 1;
+    [self setSidebarVisible:YES];
 }
+
+- (void)setSidebarVisible:(BOOL)visible {
+    if (_sidebar.hidden != !visible) {
+        if (!visible) {
+            _sidebarWidth = _sidebar.frame.size.width;
+            NSResponder *responder = _win.firstResponder;
+            if ([responder isKindOfClass:NSView.class] && [(NSView *)responder isDescendantOf:_sidebar])
+                [_win makeFirstResponder:_content.editor];
+        }
+        _sidebar.hidden = !visible;
+        [_split adjustSubviews];
+        if (visible) [_split setPosition:MIN(MAX(180, _sidebarWidth), _split.bounds.size.width - 280) ofDividerAtIndex:0];
+    }
+    NSString *title = visible ? FTL(@"Hide Sidebar") : FTL(@"Show Sidebar");
+    _sidebarButton.toolTip = [title stringByAppendingString:@" (⌘B)"];
+    _sidebarButton.accessibilityLabel = title;
+}
+
+// Deliberately not named toggleSidebar:. NSWindow and NSSplitView both implement that selector,
+// and the window and its split contentView come before the delegate in the responder chain, so a
+// nil-target menu item reached AppKit's own no-op instead of this method and ⌘B did nothing.
+- (void)toggleFileSidebar:(id)sender { [self setSidebarVisible:_sidebar.hidden]; }
 
 - (void)tabChanged:(NSSegmentedControl *)s { [self showSidebarTab:s.selectedSegment]; }
 
@@ -260,15 +370,33 @@ static const CGFloat kSidebarW = 260;
     _win.minSize = NSMakeSize(560, 320);
     _win.delegate = self;
     _win.releasedWhenClosed = NO;
+    _sidebarButton = [NSButton buttonWithImage:[NSImage imageWithSystemSymbolName:@"sidebar.left" accessibilityDescription:FTL(@"Hide Sidebar")]
+                                       target:self action:@selector(toggleFileSidebar:)];
+    _sidebarButton.frame = NSMakeRect(0, 0, 30, 24);
+    _sidebarButton.bordered = NO;
+    _sidebarButton.imagePosition = NSImageOnly;
+    _sidebarButton.focusRingType = NSFocusRingTypeNone;
+    NSView *sidebarAccessory = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 30, 24)];
+    sidebarAccessory.autoresizesSubviews = YES;
+    _sidebarButton.frame = sidebarAccessory.bounds;
+    _sidebarButton.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    [sidebarAccessory addSubview:_sidebarButton];
+    NSTitlebarAccessoryViewController *sidebarControl = [NSTitlebarAccessoryViewController new];
+    sidebarControl.view = sidebarAccessory;
+    sidebarControl.layoutAttribute = NSLayoutAttributeLeft;
+    [_win addTitlebarAccessoryViewController:sidebarControl];
     [_win registerForDraggedTypes:@[NSPasteboardTypeFileURL]];          // the delegate (self) handles drops
     [_win center];
     _win.frameAutosaveName = @"FeatherMain";
     NSRect cb = _win.contentView.bounds;
-    CGFloat h = cb.size.height, headerH = 30, tabH = 28, top = headerH + tabH;
+    CGFloat h = cb.size.height, headerH = 30, tabH = 28, treeHeaderH = 28, top = headerH + tabH;
+    _sidebarWidth = kSidebarW;
 
-    _split = [[NSSplitView alloc] initWithFrame:cb];
+    _split = [[SidebarSplitView alloc] initWithFrame:cb];
     _split.vertical = YES;
     _split.dividerStyle = NSSplitViewDividerStyleThin;
+    _split.wantsLayer = YES;
+    _split.layer.backgroundColor = NSColor.windowBackgroundColor.CGColor;
     _split.delegate = self;
     _split.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
 
@@ -296,7 +424,10 @@ static const CGFloat kSidebarW = 260;
     _tabs.autoresizingMask = NSViewWidthSizable;
     [_sidebar addSubview:_tabs];
 
-    _treeScroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, top, kSidebarW, h - top)];
+    _treeHeader = [[SidebarView alloc] initWithFrame:NSMakeRect(0, top, kSidebarW, treeHeaderH)];
+    _treeHeader.autoresizingMask = NSViewWidthSizable;
+    [_sidebar addSubview:_treeHeader];
+    _treeScroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, top + treeHeaderH, kSidebarW, h - top - treeHeaderH)];
     _treeScroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     _treeScroll.hasVerticalScroller = YES;
     _treeScroll.autohidesScrollers = YES;
@@ -328,6 +459,7 @@ static const CGFloat kSidebarW = 260;
     NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
     [ud registerDefaults:@{@"autoSaveMode": @(AutoSaveAfterDelay), @"autoSaveDelay": @1.0, @"showMinimap": @YES}];
     _content.previewEnabled = ![ud boolForKey:@"disablePreviewTabs"];
+    _content.followsLinksInPlace = ![ud boolForKey:@"linksOpenNewTab"];      // checked by default
     _content.autoSaveMode = (AutoSaveMode)[ud integerForKey:@"autoSaveMode"];
     _content.autoSaveDelay = [ud doubleForKey:@"autoSaveDelay"];
     _content.showsMinimap = [ud boolForKey:@"showMinimap"];
@@ -338,6 +470,11 @@ static const CGFloat kSidebarW = 260;
     _welcome = [[WelcomeView alloc] initWithFrame:NSZeroRect];
     _content.emptyView = _welcome;
     _tree = [[FileTree alloc] initWithOutlineView:_outline];
+    NSButton *collapse = _tree.collapseButton;
+    [collapse sizeToFit];
+    collapse.frame = NSMakeRect(MAX(8, kSidebarW - collapse.frame.size.width - 8), 2, collapse.frame.size.width, 24);
+    collapse.autoresizingMask = NSViewMinXMargin;
+    [_treeHeader addSubview:collapse];
     [self applySettings:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(applySettings:) name:FTSettingsDidChange object:nil];
 
@@ -350,6 +487,18 @@ static const CGFloat kSidebarW = 260;
         [me->_content openPath:p preview:!pinned focus:pinned && !viaKeyboard];
     };
     _content.onStateChange = ^{ [weakSelf updateTitle]; };
+    // The sidebar lives outside the content view, so it has to be hidden from here; the state it
+    // had is restored on the way out, including a sidebar that was already collapsed.
+    _content.onPreviewFullScreenChange = ^(BOOL on) {
+        AppDelegate *me = weakSelf;
+        if (!me) return;
+        if (on) {
+            me->_sidebarWasVisibleBeforeFullScreen = !me->_sidebar.hidden;
+            [me setSidebarVisible:NO];
+        } else if (me->_sidebarWasVisibleBeforeFullScreen) {
+            [me setSidebarVisible:YES];
+        }
+    };
     _content.onSaveAs = ^(NSString *p) {
         AppDelegate *me = weakSelf;
         if (!me) return;
@@ -362,6 +511,16 @@ static const CGFloat kSidebarW = 260;
         if (p) [me->_tree revealPath:p];
         if (p && me->_launched && !me->_win.isVisible) { [me mainWindowWillReappear]; [me->_win makeKeyAndOrderFront:nil]; }
         [me updateTitle];
+    };
+    _content.canOpenInFloat = ^BOOL(NSString *p) {
+        AppDelegate *me = weakSelf;
+        return me ? [me.floatPanel canShow:p] : NO;
+    };
+    _content.openInFloat = ^(NSString *p) {
+        AppDelegate *me = weakSelf;
+        if (!me) return;
+        [me.floatPanel openFile:p];
+        [me.floatPanel show];
     };
     _search.onOpen = ^(SearchHit *hit, BOOL focusEditor) {
         AppDelegate *me = weakSelf;
@@ -394,6 +553,8 @@ static const CGFloat kSidebarW = 260;
     [self refreshWorkspaceUI];
 }
 
+- (BOOL)splitView:(NSSplitView *)sv canCollapseSubview:(NSView *)v { return v == _sidebar; }
+- (BOOL)splitView:(NSSplitView *)sv shouldHideDividerAtIndex:(NSInteger)i { return YES; }
 - (BOOL)splitView:(NSSplitView *)sv shouldAdjustSizeOfSubview:(NSView *)v { return v != sv.subviews.firstObject; }
 - (CGFloat)splitView:(NSSplitView *)sv constrainMinCoordinate:(CGFloat)p ofSubviewAt:(NSInteger)i { return 180; }
 - (CGFloat)splitView:(NSSplitView *)sv constrainMaxCoordinate:(CGFloat)p ofSubviewAt:(NSInteger)i { return sv.bounds.size.width - 280; }

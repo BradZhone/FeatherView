@@ -418,6 +418,36 @@ static BOOL mergeInto(EditBatch *p, EditBatch *b) {
     self.scrollY = MAX(0, [self yForLine:line] - self.bounds.size.height / 3);
 }
 
+// Flip the task box on a 0-based source line: skip the indent and the list marker, then the
+// "[ ]" / "[x]" right after it, and swap the one byte between the brackets. One undoable edit.
+- (BOOL)toggleTaskOnLine:(NSUInteger)line {
+    if (line >= _buf.lineCount) return NO;
+    NSUInteger ls = [_buf lineStart:line], le = [_buf lineEnd:line], i = ls;
+    while (i < le && ([_buf byteAt:i] == ' ' || [_buf byteAt:i] == '\t')) i++;
+    uint8_t m = i < le ? [_buf byteAt:i] : 0;
+    if (m == '-' || m == '*' || m == '+') {
+        i++;
+    } else if (m >= '0' && m <= '9') {
+        while (i < le && [_buf byteAt:i] >= '0' && [_buf byteAt:i] <= '9') i++;
+        if (i >= le || ([_buf byteAt:i] != '.' && [_buf byteAt:i] != ')')) return NO;
+        i++;
+    }
+    if (m != '[') {                                              // a bare "[ ] x" has no marker before its box
+        if (i >= le || [_buf byteAt:i] != ' ') return NO;        // a space must follow the marker
+        i++;
+    }
+    if (i + 2 > le || [_buf byteAt:i] != '[') return NO;
+    if ([_buf byteAt:i + 1] == ']') {                            // "[]": checking it fills in the x
+        [self replaceRange:NSMakeRange(i + 1, 0) withString:@"x" kind:GroupOther];
+        return YES;
+    }
+    if (i + 3 > le || [_buf byteAt:i + 2] != ']') return NO;     // room for "[x]"
+    uint8_t state = [_buf byteAt:i + 1];
+    if (state != ' ' && state != 'x' && state != 'X') return NO;
+    [self replaceRange:NSMakeRange(i + 1, 1) withString:state == ' ' ? @"x" : @" " kind:GroupOther];
+    return YES;
+}
+
 // The bytes as they go to disk: UTF-8 as is, other encodings converted (UTF-16 with its BOM, in its byte order).
 - (NSData *)encodedContents:(NSString **)error {
     if (_encoding == NSUTF8StringEncoding) return nil;          // written straight from the buffer
@@ -439,6 +469,50 @@ static BOOL writeAll(int fd, const void *p, size_t n) {
         if (w < 0) { if (errno == EINTR) continue; return NO; }
         b += w; n -= (size_t)w;
     }
+    return YES;
+}
+
+// Reuses this view for another file. Everything derived from the old document goes: cursors, undo
+// history, folds, the wrap table, and the caches keyed by edit count. Refusing while dirty keeps
+// the caller from silently dropping edits.
+- (BOOL)loadData:(NSData *)data path:(NSString *)path encoding:(NSStringEncoding)encoding {
+    if (!data || !path.length || self.isDirty) return NO;
+    [self clearFolds];
+    CGFloat top = [self beginBulkEdit];
+    _buf = [[PieceTable alloc] initWithData:data];
+    _path = [path copy];
+    _encoding = encoding;
+    _hl = [Highlighter highlighterForPath:path];
+
+    _caret = _anchor = 0;
+    _desiredX = -1;
+    _extra = nil;
+    _cursorHistory = nil;
+    _occurrenceSels = nil;
+    _expandStack = nil;
+    _expandLast = nil;
+    _autoClosed = nil;
+    _killed = nil;
+    _markedText = nil;
+    _markedSel = NSMakeRange(NSNotFound, 0);
+    [_undo removeAllObjects];
+    [_redo removeAllObjects];
+    _serial = _savedSerial = 0;
+    _coalesceBroken = YES;
+    _editCount++;
+    _bracketValid = NO;
+    _uindex = nil;
+    _uindexEdit = 0;
+    [_mapCache removeAllObjects];
+    _mapCacheEdit = 0;
+    _widestLine = 0;
+
+    [self endBulkEdit:0];
+    (void)top;                           // the new document starts at its own top, not the old line
+    self.scrollY = 0;
+    self.scrollX = 0;
+    [self notifyChange];
+    self.needsDisplay = YES;
     return YES;
 }
 

@@ -138,6 +138,8 @@ static NSString *absolute(NSString *p) {
     NSString *_imageDir;                 // notebook outputs
 }
 
+- (BOOL)isFlipped { return YES; }
+
 - (void)dealloc { if (_imageDir) [NSFileManager.defaultManager removeItemAtPath:_imageDir error:nil]; }
 
 - (id<FTDataPreview>)dataView { return [_preview conformsToProtocol:@protocol(FTDataPreview)] ? (id<FTDataPreview>)_preview : nil; }
@@ -159,6 +161,12 @@ static NSString *absolute(NSString *p) {
 - (MarkdownPreview *)markdownView { return [_preview isKindOfClass:MarkdownPreview.class] ? (MarkdownPreview *)_preview : nil; }
 - (HTMLPreview *)htmlView { return [_preview isKindOfClass:HTMLPreview.class] ? (HTMLPreview *)_preview : nil; }
 
+// Only while the rendered view is on screen: a background tab's preview is released, and in the
+// source layout the editor's own selection is the one the status bar reports.
+- (NSUInteger)previewSelectedCharacterCount {
+    return _markupLayout == MarkupSource ? 0 : self.markdownView.selectedCharacterCount;
+}
+
 - (void)setMarkupLayout:(MarkupLayout)l {
     if (l == _markupLayout && _built) return;
     _markupLayout = l;
@@ -175,6 +183,7 @@ static NSString *absolute(NSString *p) {
     if (self.rendersAsMarkdown) {
         MarkdownPreview *m = [[MarkdownPreview alloc] initWithFrame:self.bounds];
         m.onLink = ^(NSString *href) { [weakSelf followHref:href]; };
+        m.onSelectionChange = ^{ MarkupContainer *me = weakSelf; if (me.onSelectionChange) me.onSelectionChange(); };
         return m;
     }
     HTMLPreview *h = [[HTMLPreview alloc] initWithFrame:self.bounds path:_path root:_root];
@@ -295,11 +304,23 @@ static NSString *absolute(NSString *p) {
 }
 
 - (void)setPath:(NSString *)p {
+    BOOL different = _path.length && ![_path isEqualToString:p];
     _path = [p copy];
+    // A rename leaves the same text on screen, so its reading position is still meaningful. A
+    // link jump replaces the document, and the old position must not be carried into it.
+    if (different) [self.markdownView prepareForNewDocument];
     if (self.htmlView) { self.htmlView.path = p; [self.htmlView reload]; }
 }
 
 - (void)followHref:(NSString *)href {
+    // A clicked checkbox: flip its box in the source and re-render at once, so the preview updates
+    // without waiting for the debounced live render.
+    NSString *taskPrefix = @"x-feather-task:";
+    if ([href hasPrefix:taskPrefix]) {
+        NSUInteger line = (NSUInteger)[[href substringFromIndex:taskPrefix.length] integerValue];
+        if ([_editor toggleTaskOnLine:line]) [self refreshNow]; else NSBeep();
+        return;
+    }
     NSURL *u = [NSURL URLWithString:href];
     NSString *scheme = u.scheme.lowercaseString;
     if ([@[@"http", @"https", @"mailto"] containsObject:scheme ?: @""]) { [NSWorkspace.sharedWorkspace openURL:u]; return; }

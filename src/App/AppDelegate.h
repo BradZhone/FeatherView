@@ -5,12 +5,16 @@
 #import "QuickPicker.h"
 #import "WelcomeView.h"
 #import "FileWatcher.h"
+#import "FloatPanel.h"
 
 @interface AppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, NSSplitViewDelegate, NSMenuDelegate, NSMenuItemValidation> {
 @public
     NSWindow *_win;
     NSSplitView *_split;
-    NSView *_sidebar;
+    NSView *_sidebar, *_treeHeader;
+    NSButton *_sidebarButton;
+    CGFloat _sidebarWidth;
+    BOOL _sidebarWasVisibleBeforeFullScreen;
     NSPopUpButton *_rootPopup;          // sidebar header: current workspace, click to switch
     NSSegmentedControl *_tabs;
     NSScrollView *_treeScroll;
@@ -28,7 +32,11 @@
     NSPasteboard *_pasteboard;                          // tests: instead of the general pasteboard
     FileWatcher *_watcher;                              // the workspace folder
     __weak NSWindow *_keyWindowOverride;                // tests: stands in for NSApp.keyWindow
+    FloatPanel *_float;                                 // the floating workspace, built on first use
 }
+// The floating workspace panel; built the first time it is asked for.
+- (FloatPanel *)floatPanel;
+- (void)toggleFloatPanel:(id)sender;
 - (void)openRoot:(NSString *)root;
 - (BOOL)switchToRoot:(NSString *)root;     // asks about unsaved tabs first
 - (void)openFile:(NSString *)path;         // pinned tab + reveal in tree
@@ -38,7 +46,9 @@
 - (void)mainWindowWillReappear;
 - (BOOL)openDroppedURLs:(NSArray<NSURL *> *)urls;       // files and folders dragged onto the window
 - (void)fileSystemChanged;                 // the workspace watcher fired           // after the window was closed: its session comes back, ⌘Q asks again
-- (void)showSidebarTab:(NSInteger)tab;     // 0 files, 1 search
+- (void)showSidebarTab:(NSInteger)tab;     // 0 files, 1 search; also reveals a hidden sidebar
+- (void)setSidebarVisible:(BOOL)visible;
+- (void)toggleFileSidebar:(id)sender;     // not toggleSidebar:, which AppKit already owns
 @end
 
 // The Selection menu: its shortcuts (⌥↑, ⌘D, ⌘[ …) only apply while a text editor has the focus, so a
@@ -49,6 +59,9 @@
 
 @interface AppDelegate (Menu)
 - (void)buildMenu;
+- (void)togglePreviewFullScreen:(id)sender;            // ⌃⌘F: immersive rendered preview
+- (void)goBackAction:(id)sender;                       // ⌃⌘← / ⌃⌘→ through in-place link jumps
+- (void)goForwardAction:(id)sender;
 + (void)applyAppearance:(NSInteger)mode;   // 0 system, 1 light, 2 dark
 - (NSMenu *)treeContextMenu;
 - (NSString *)targetPathFrom:(id)sender;               // first of targetPathsFrom:
@@ -56,6 +69,10 @@
 - (void)copyItemPath:(id)sender;
 - (void)rebuildRootPopupMenu:(NSMenu *)menu;
 - (NSWindow *)windowForClose;                          // the key window when it isn't the main one
+// YES when this command belongs to the main window and the floating panel is the one in front, so
+// it must not be carried out somewhere the reader isn't looking.
+- (BOOL)floatPanelHasNoAnswerFor:(SEL)action;
+- (BOOL)commandIsMainWindowOnly:(SEL)action;           // the policy, without the frontmost gate
 @end
 
 @interface AppDelegate (Workspace)

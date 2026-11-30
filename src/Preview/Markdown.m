@@ -98,13 +98,36 @@ static NSString *stripQuote(NSString *l) {
     return [l substringFromIndex:MIN(i, l.length)];
 }
 
-typedef struct { BOOL ordered; unichar bullet; NSInteger num; NSUInteger contentCol; BOOL empty; } MDMarker;
+// task: -1 for an ordinary marker; for a bare task box ("[ ] x" with no "- " in front, bullet '[')
+// it is the box's state, 0 or 1.
+typedef struct { BOOL ordered; unichar bullet; NSInteger num; NSUInteger contentCol; BOOL empty; NSInteger task; } MDMarker;
+
+// "[ ]", "[]", "[x]" or "[X]" at i, followed by a space or the end of the line. Returns the index
+// just past the "]" (0 when there is no box) and the state in *done.
+static NSUInteger taskBoxAt(NSString *l, NSUInteger i, BOOL *done) {
+    NSUInteger n = l.length;
+    if (i >= n || [l characterAtIndex:i] != '[') return 0;
+    NSUInteger close = i + 1 < n && [l characterAtIndex:i + 1] == ']' ? i + 1
+                     : i + 2 < n && [l characterAtIndex:i + 2] == ']' ? i + 2 : 0;
+    if (!close) return 0;
+    unichar s = close == i + 2 ? [l characterAtIndex:i + 1] : ' ';
+    if (s != ' ' && s != 'x' && s != 'X') return 0;
+    if (close + 1 < n && [l characterAtIndex:close + 1] != ' ') return 0;
+    if (done) *done = s != ' ';
+    return close + 1;
+}
 
 static BOOL listMarker(NSString *l, MDMarker *m) {
     NSUInteger i = indentOf(l), n = l.length, j;
     if (i > 3 || i >= n) return NO;
     unichar c = [l characterAtIndex:i];
-    if (c == '-' || c == '*' || c == '+') { m->ordered = NO; m->bullet = c; m->num = 1; j = i + 1; }
+    m->task = -1;
+    BOOL done = NO;
+    NSUInteger box = taskBoxAt(l, i, &done);
+    // A task box on its own, without "- " in front: written that way often enough to be meant as one.
+    // It needs the space after it: "[x]" alone on a line is a shortcut link to a "[x]: …" reference.
+    if (box && box < n) { m->ordered = NO; m->bullet = '['; m->num = 1; m->task = done; j = box; }
+    else if (c == '-' || c == '*' || c == '+') { m->ordered = NO; m->bullet = c; m->num = 1; j = i + 1; }
     else if (c >= '0' && c <= '9') {
         NSInteger v = 0; j = i;
         while (j < n && j - i < 9 && [l characterAtIndex:j] >= '0' && [l characterAtIndex:j] <= '9') v = v * 10 + ([l characterAtIndex:j++] - '0');
@@ -244,9 +267,11 @@ static NSUInteger parseList(NSArray<NSString *> *L, NSUInteger i, NSUInteger bas
         while (content.count > 1 && !content.lastObject.length) { [content removeLastObject]; trailing++; }
 
         MDBlock *item = blk(MDItem, base + s);
-        NSString *f = content[0], *fl = f.lowercaseString;
-        if ([f hasPrefix:@"[ ] "] || [f isEqualToString:@"[ ]"]) { item.task = 0; content[0] = [f substringFromIndex:MIN((NSUInteger)4, f.length)]; }
-        else if ([fl hasPrefix:@"[x] "] || [fl isEqualToString:@"[x]"]) { item.task = 1; content[0] = [f substringFromIndex:MIN((NSUInteger)4, f.length)]; }
+        NSString *f = content[0];
+        BOOL done = NO;
+        NSUInteger box = m.task >= 0 ? 0 : taskBoxAt(f, 0, &done);
+        if (m.task >= 0) item.task = m.task;               // a bare "[ ] x": the box was the marker
+        else if (box) { item.task = done; content[0] = [f substringFromIndex:MIN(box + 1, f.length)]; }   // "- [ ] x", "- [] x"
         item.children = parseBlocks(content, base + s, refs, depth + 1);
         for (NSUInteger k = 1; k < item.children.count; k++) {
             NSUInteger r = item.children[k].line - (base + s);

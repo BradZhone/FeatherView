@@ -4,6 +4,47 @@
 
 All notable changes to FeatherView are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Before 1.0, minor versions may contain incompatible changes.
 
+## [1.0.0] — 2026-11-30
+
+The first stable release: a floating workspace for notes and checklists beside any app, editor and terminal columns, and a more capable Markdown editor and preview.
+
+### Added
+
+- **Floating workspace.** A global shortcut (⇧⌘E by default, works while another app is in front) shows and hides a small always-on-top panel with its own folders, file tree and tabs. Files open in the panel and can be edited like in the main window, with auto-save; images and PDFs show in it read-only. ⌘N opens a draft that is written to a real file only when saved. Its tree can create, rename, trash and reveal items. Files, folders and tabs can be sent to it from the main window's context menus. Tabs, folders, position and size are restored on the next launch. Esc or the shortcut hides it; it can optionally hide whenever focus moves to another window, app or desktop. Shortcut, folders and hide-on-blur are configurable in Settings.
+- **Markdown editing.** Enter continues a list item, an ordered item (counting up) or a task box on the next line; Esc right after takes the new marker back. Task boxes can be ticked in the preview, which edits the source as one undoable step. A box written without a list marker (`[ ] item`, `[] item`) is recognised as a task too.
+- Links in a rendered preview open in the same tab by default, with back and forward (⌃⌘← / ⌃⌘→) returning to the earlier reading position; a tab with unsaved edits is never replaced.
+- Full-screen preview (⌃⌘F) for reading a rendered document without the rest of the window.
+- ⌘-scroll zooms text, images and PDFs.
+- The status bar shows the document's character count, and how many characters are selected (in the editor or the rendered preview).
+- Split view. Editor and terminal each support up to three columns independently, with an independent tab strip per column. ⌘\ splits the editor; ⌃1 / ⌃2 / ⌃3 focus editor columns. A regular new terminal adds a tab to the current terminal column. Drag tabs to a column body's left or right edge to create a column, or to the center or tab strip to move or reorder; empty source columns are removed. Unsaved text, undo history and terminal state are preserved; focus changes and column removal keep the remaining viewers and tabs intact. Editor column assignments are saved with the session.
+- Split expansion is off by default, independently in the editor and terminal areas. Double-click a tab or use ⌃⌘M to toggle it; double-clicking still pins an editor preview tab. While enabled, expansion follows focus without changing column order; other columns retain a 180 pt minimum, reduced only when space is insufficient. Toggling off restores saved manual widths. Dragging a divider disables expansion and retains the chosen proportions across resizes; focus never re-enables it. Reducing an area to one or zero columns resets expansion to off.
+- The title-bar sidebar button and ⌘B hide or show the entire Files/Search sidebar and restore its width. File Tree (⌃⌘1) and workspace search (⇧⌘F) reveal it. A native **Collapse All** text button above the file tree collapses expanded folders recursively without closing documents.
+- A terminal session has one canonical `TerminalView` reused between an editor tab and the terminal panel, so moving it preserves the viewport and selection. Each session supports the ANSI 16-color palette, xterm 256 colors and truecolor; explicit truecolor black remains black.
+
+### Changed
+
+- File Tree moved from ⇧⌘E to ⌃⌘1; ⇧⌘E is now the floating workspace's global shortcut.
+- A single double-click now pins a preview tab.
+
+### Fixed
+
+- The empty checkbox of an unchecked task was drawn invisible in the Markdown preview.
+- A side-by-side Markdown preview opened a little below the top of the page.
+- Fixed HTML preview tabs being swallowed by the web view during an edge drag. The drag preview now covers only the body, uses a stable half-column width, and remains distinct from the tab-strip insertion line. Tab order can be changed by dragging within or between tab strips; terminal tabs use the same path and preserve their PTY and `TerminalView` identity. Escape, focus loss and window close cancel an in-flight drag safely.
+
+- Terminal control keys are handled before the input context: ⌃C sends an interrupt even with a selection, and standard control and navigation keys reach the shell. While the terminal has focus, ⌃R and ⌃G bypass the Switch Workspace and Go to Line menu shortcuts; ⌘ commands and IME text composition remain available.
+- Fresh Markdown and PDF views start at the document beginning or the displayed top of page 1 after the first valid layout. Explicit anchors and source, page or find navigation take precedence over this one-shot positioning; later resize or focus changes do not jump back to the beginning.
+- Terminal grid resizing preserves full-screen and scroll-region margins, moves rows into and out of history correctly, and does not resize a live PTY from unusable geometry. Scrolling upward pauses follow mode until the viewport returns to the bottom; output is drained through the final tail after the shell exits.
+
+### Security and reliability
+
+- `TSession` now has a global live-session registry independent of UI owners. Process records include the child and owner PID identities, kernel birth times and UIDs. Orphan sweeping signals processes only when the recorded owner is provably dead and the child/job identities still match; reused PIDs and unverifiable legacy records never authorize a signal. PTY descriptors use close-on-exec. Termination sends HUP to verified jobs, then KILL to verified survivors after a grace period, reaps the shell and drains output before completion. Asynchronous application quit waits for the registry to empty.
+
+### Tests
+
+- `make test` and `make sanitize` include ten executable suites: logic, Markdown, terminal core, editing, live views, application lifecycle, terminal input, file-tree/sidebar behavior, end-to-end tab dragging and the floating workspace. The drag suite covers editor and terminal reorder/split/merge, HTML body routing, preview geometry, PTY/view identity, cancellation and window-layout stability. `FLOAT_ONLY=<test>` runs a single floating-workspace test.
+- `make screenshots` regenerates the README images from the real window in both languages.
+
 ## [0.21.0] — 2026-11-12
 
 ### Added
@@ -162,6 +203,10 @@ First packaged release. The project was renamed **FeatherView**.
 - Multi-selection and batch operations in the file tree; SVG and TypeScript detection; new icon and colour scheme.
 - Native Markdown rendering, HTML preview, image, PDF and hex viewers, minimap, auto-save, session restore.
 
+[1.0.0]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.0
+[0.21.0]: https://github.com/BradZhone/FeatherView/releases/tag/v0.21.0
+[0.20.0]: https://github.com/BradZhone/FeatherView/releases/tag/v0.20.0
+[0.19.0]: https://github.com/BradZhone/FeatherView/releases/tag/v0.19.0
 [0.18.0]: https://github.com/BradZhone/FeatherView/releases/tag/v0.18.0
 [0.17.0]: https://github.com/BradZhone/feather/releases/tag/v0.17.0
 [0.16.0]: https://github.com/BradZhone/feather/releases/tag/v0.16.0

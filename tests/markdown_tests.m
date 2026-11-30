@@ -56,6 +56,15 @@ int main(void) {
         T(@"3. x\n4. y", @"<ol start=\"3\"><li>x</li><li>y</li></ol>");
         T(@"- a\n  - b\n  - c\n- d", @"<ul><li>a<ul><li>b</li><li>c</li></ul></li><li>d</li></ul>");
         T(@"- [ ] todo\n- [x] done", @"<ul><li>[ ] todo</li><li>[x] done</li></ul>");
+        // A bare box with no "- " in front is a task too, and so is "[]" with nothing inside.
+        T(@"[ ] todo\n[x] done", @"<ul><li>[ ] todo</li><li>[x] done</li></ul>");
+        T(@"[] todo", @"<ul><li>[ ] todo</li></ul>");
+        T(@"- [] todo", @"<ul><li>[ ] todo</li></ul>");
+        T(@"text\n[ ] todo", @"<p>text</p><ul><li>[ ] todo</li></ul>");
+        // Not boxes: a link reference definition, bracketed text, a box glued to its text.
+        T(@"[x]: /u\n\n[x]", @"<p><a href=\"/u\">x</a></p>");
+        T(@"[foo] bar", @"<p>[foo] bar</p>");
+        T(@"[ ]x", @"<p>[ ]x</p>");
         T(@"- one\ncontinued", @"<ul><li>one\ncontinued</li></ul>");
         T(@"- item\n\n  second para\n- next", @"<ul><li><p>item</p><p>second para</p></li><li><p>next</p></li></ul>");
         T(@"- a\n  ```\n  code\n  ```", @"<ul><li>a<pre>code</pre></li></ul>");

@@ -3,31 +3,36 @@
 <h1 align="center">FeatherView</h1>
 
 <p align="center">
-轻量的原生 macOS 文件查看与编辑工具。<br>
-浏览工作区，预览 Markdown、HTML、表格、JSON、图片、PDF 和数据库，并进行简单编辑，内存占用仅数十 MB。
+轻如羽毛的原生 macOS 工作区，用于阅读、预览和快速编辑。<br>
+Markdown、HTML、CSV、JSON、图片、PDF、数据库、终端与浮窗笔记，内存占用仅数十 MB。
 </p>
 
 <p align="center">
-<a href="https://github.com/BradZhone/feather/releases/latest">下载</a> ·
+<a href="https://github.com/BradZhone/FeatherView/releases/latest">下载</a> ·
 <a href="docs/benchmark.zh-Hans.md">资源占用对比</a> ·
 <a href="docs/architecture.zh-Hans.md">架构说明</a> ·
-<a href="CHANGELOG.md">更新记录</a> ·
+<a href="CHANGELOG.zh-Hans.md">更新记录</a> ·
 <a href="README.md">English</a>
 </p>
 
 <p align="center">
 <img alt="平台：macOS 12+" src="https://img.shields.io/badge/platform-macOS%2012%2B-lightgrey">
 <img alt="通用二进制" src="https://img.shields.io/badge/binary-arm64%20%2B%20x86__64-lightgrey">
+<img alt="无第三方依赖" src="https://img.shields.io/badge/dependencies-none-brightgreen">
 <img alt="许可证：MIT" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
 
----
+<p align="center"><img src="docs/images/zh-Hans/markdown.png" width="900" alt="Markdown 文件的源码与渲染预览并排显示"></p>
 
-## 概述
+## 为什么选择 FeatherView
 
-开发环境通常同时运行着 IDE、浏览器、容器、多个终端，以及越来越多的 AI 助手，内存很快就会耗尽。然而在这之外，相当一部分工作只是**查看文件**：阅读 AI 生成的报告、核对配置文件、浏览日志、检查导出的 CSV。完成这些任务往往需要再启动一个重量级应用，例如另一个 IDE 窗口、浏览器标签页、表格软件或数据库客户端。
+开发环境通常已经运行着 IDE、浏览器、容器、多个终端和 AI 助手。在这之外，相当一部分工作只是**查看文件**：阅读 AI 生成的报告、核对配置、浏览日志、检查导出的 CSV。每做一件这样的事，往往都要再启动一个重量级应用。
 
-FeatherView 在一个原生窗口中完成这类工作。左侧文件树列出工作区内容，右侧按文件类型以最合适的形式呈现：渲染后的页面、可排序的表格、可折叠的树、图片或 PDF；需要修改时，一个快捷键即可切换到源码进行编辑。FeatherView 基于 AppKit、使用 Objective-C 编写，无第三方依赖，通用二进制安装包约 4 MB，内存占用通常为 20–70 MB。
+FeatherView 在一个原生窗口中完成这些工作：
+
+- **轻量**：内存占用约 20–70 MB，通用二进制安装包约 4 MB，大约是 Electron 编辑器的十分之一。基于 AppKit、使用 Objective-C 编写，无第三方依赖。
+- **每种文件都以最合适的形式呈现**：渲染后的页面、可排序的表格、可折叠的树、图片或 PDF；需要修改时，一个快捷键即可切换到源码。
+- **随叫随到**：全局快捷键可在任何应用之上唤出浮窗工作区，用来放随手的笔记和待办清单。
 
 FeatherView 不是 IDE。它有意不提供语言服务器、调试器、Git 集成和插件系统，定位是与完整 IDE 配合使用，而非取而代之。
 
@@ -45,47 +50,64 @@ FeatherView 不是 IDE。它有意不提供语言服务器、调试器、Git 集
 
 <sub>测试环境：Apple M4，16 GB，macOS 15.5。FeatherView 0.15.0；VS Code 1.107.1 与 Zed 1.26.2 使用全新配置、未安装扩展；Chrome 157。该对比反映的是“查看与简单编辑”场景下的资源开销，VS Code 与 Zed 提供的功能远多于 FeatherView。</sub>
 
-## 截图
+## 亮点
 
-| Markdown 源码与预览并排 | CSV 表格，可排序、可筛选 |
+### 浮窗工作区，一键唤出
+
+<img src="docs/images/zh-Hans/float.png" width="420" align="right" alt="浮窗工作区：笔记文件夹，面板中渲染出待办清单">
+
+在任何应用中按 **⇧⌘E**，即可唤出一个置顶的小面板，它有自己的文件夹、文件树和标签页；再按一次（或按 Esc）即可隐藏，焦点回到原来的位置。
+
+- 可配置多个文件夹，在面板顶部切换；标签页和窗口位置在重启后保留。
+- 与主窗口一样可编辑：自动保存、⌘N 新建草稿（仅在选择位置后才保存）、在文件树中新建 / 重命名 / 移到废纸篓。
+- 每个文件可在源码与渲染视图之间切换，预览中可直接勾选任务框。
+- 可选择在点击其他位置时自动隐藏；快捷键可在设置中修改。
+
+<br clear="right">
+
+### 编辑器分栏与真正的终端
+
+![两栏编辑器与下方的终端面板](docs/images/zh-Hans/split.png)
+
+编辑区和终端区分别最多支持 3 栏，每栏都有自己的标签条。把标签拖到栏的边缘即可分栏，拖到中央即可合并。⌃\` 打开运行登录 shell 的终端面板，支持真彩色、鼠标上报和输入法；终端在面板与标签页之间移动时会话保持不变。
+
+### 数据就该按数据来看
+
+| CSV 表格，可排序、可筛选 | JSON 源码与可折叠的树并排 |
 |---|---|
-| ![Markdown 并排预览](docs/images/zh-Hans/markdown.png) | ![CSV 表格](docs/images/zh-Hans/table.png) |
-| **JSON 源码与可折叠的树** | **设置** |
-| ![JSON 树](docs/images/zh-Hans/json.png) | ![设置窗口](docs/images/zh-Hans/settings.png) |
+| ![CSV 表格](docs/images/zh-Hans/table.png) | ![JSON 树](docs/images/zh-Hans/json.png) |
 
 ## 适用场景
 
-- **内存有限的开发环境**：编写和调试代码仍使用 IDE，只需打开查看的文件交给 FeatherView。
-- **查看 AI 生成的内容**：HTML 页面连同样式与脚本直接渲染，并跟随系统深色模式；Markdown 原生排版；Jupyter Notebook 显示单元格与输出；生成的 CSV、JSON 以表格和树形结构呈现。
-- **配置文件与笔记**：YAML、TOML、JSON、`.env`、Dockerfile、Shell 脚本均有语法高亮；新建文档（⌘N）可以先编写，稍后再选择保存位置。
-- **工作区内的终端**：⌃` 在编辑器下方打开终端面板；终端以登录 shell 运行在工作区或任意文件夹中，可放在面板或标签页，支持颜色、鼠标上报和输入法。
-- **日志排查**：数百 MB 的日志文件通过内存映射打开，无需复制，可即时打开；自动换行、跳转到行、查找在此规模下同样可用。
-- **数据检查**：CSV、TSV、JSON Lines 显示为可排序、可筛选的表格；SQLite 数据库可只读浏览和查询；属性列表（含二进制格式）与 JSON 显示为可折叠的树。
-- **代码与文档审阅**：文件树、快速打开（⌘P）和工作区搜索（⇧⌘F），支持文件名与内容搜索、正则表达式、全词匹配以及包含 / 排除范围。
-- **统一的文件查看器**：图片、SVG、PDF、压缩包和二进制文件均可在同一窗口中查看；也可将 FeatherView 设为指定文件类型的默认打开方式。
-
+- **审阅 AI 生成的内容**：HTML 报告连同样式与脚本直接渲染，Markdown 原生排版，Notebook 显示单元格与输出，生成的 CSV、JSON 以表格和树形呈现。
+- **工作旁的笔记与清单**：把 Markdown 笔记文件夹放进浮窗工作区；列表回车自动延续，任务框在预览中即可勾选。
+- **日志排查**：数百 MB 的文件通过内存映射即时打开，自动换行、跳转到行、查找在此规模下同样可用。
+- **数据检查**：CSV、TSV、JSON Lines 显示为表格；SQLite 数据库可只读浏览和查询；JSON 与属性列表显示为树。
+- **配置文件**：YAML、TOML、JSON、`.env`、Dockerfile、Shell 脚本均有语法高亮，便于快速修改。
+- **内存有限的电脑**：编写和调试代码仍用 IDE，只需阅读的文件都交给 FeatherView。
 ## 功能
 
 | 类别 | 功能 |
 |---|---|
-| 文本与代码 | 编辑、撤销与重做、查找替换、跳转到行；多光标（⌥ 点按、⌘D、⇧⌘L、按列选择）与行操作（移动、复制、删除、合并、排序、注释）；括号与引号自动补全、括号匹配；代码折叠、缩进参考线、显示空白字符；随窗口宽度自动换行（按词断行、支持中日韩文字、保留缩进）；小地图；40 余种语言的语法高亮；自动识别 UTF-8、UTF-16、GB18030、Big5、Shift-JIS、EUC-KR、Windows-1252 并按原编码保存；保留 CRLF 换行符；查找支持各种文字的大小写 |
-| Markdown | 原生渲染（表格、任务列表、代码高亮、图片、徽章）；源码、并排、预览三种布局，滚动同步 |
+| 文本与代码 | 撤销与重做、查找替换、跳转到行；多光标（⌥ 点按、⌘D、⇧⌘L、按列选择）与行操作（移动、复制、删除、合并、排序、注释）；括号与引号自动补全、括号匹配；代码折叠、缩进参考线、显示空白字符；自动换行（按词断行、支持中日韩文字、保留缩进）；小地图；40 余种语言的语法高亮；自动识别并按原编码保存（UTF-8、UTF-16、GB18030、Big5、Shift-JIS、EUC-KR、Windows-1252）；保留 CRLF；显示全文与选区的字符数 |
+| Markdown | 原生渲染（表格、代码、图片、徽章、Front Matter）；源码、并排、预览三种布局，滚动同步；全屏预览（⌃⌘F）；在同一标签页内跟随链接，支持后退与前进（⌃⌘← / ⌃⌘→）；预览中可勾选任务框，行首直接写 `[ ]` 也会识别；回车自动延续列表与任务框（按 Esc 撤回新带出的标记） |
 | HTML | WebKit 渲染，支持脚本与本地资源；可与源码并排显示 |
 | CSV、TSV、JSON Lines | 表格视图：排序、按列筛选、复制为 TSV、跳转到源码；最多 50 万行 |
 | JSON、plist、Notebook | 可折叠的树，保留键的顺序，显示路径与行号；渲染 `.ipynb` 的单元格与输出 |
-| 图片、SVG、PDF | 缩放与旋转；SVG 矢量渲染；PDF 缩略图、双页显示与查找 |
-| Excel | 表格视图，保留格式、样式、合并单元格、冻结窗格和工作表标签；可编辑，只写回改动的单元格 |
-| Word | 由系统 Office 渲染器按页面显示，支持缩放和查找；只读，可“在 Pages / Word 中打开” |
-| SQLite | 只读浏览表与视图，查看结构，执行 SQL 查询 |
-| 压缩包 | 列出 zip、tar.gz、7z、rar、jar、apk、whl、deb、iso 等格式的内容；双击解压并打开单个文件 |
-| 工作区 | 文件树随外部修改自动更新、多选与批量操作、拖放打开、未命名草稿、会话恢复、浅色 / 深色 / 跟随系统外观、自动保存 |
+| 图片、SVG、PDF | 缩放（也可 ⌘ + 滚轮）与旋转；SVG 矢量渲染；PDF 缩略图、双页显示与查找 |
+| Excel 与 Word | 表格视图保留格式、合并单元格、冻结窗格和工作表标签，编辑时只写回改动的单元格；Word 按页面只读显示，可“在 Pages / Word 中打开” |
+| SQLite 与压缩包 | 只读浏览表、视图与结构，执行 SQL 查询；列出 zip、tar.gz、7z、rar、jar、apk、whl、deb、iso 等格式的内容，可解压打开单个文件 |
+| 终端 | 在底部面板或标签页中运行登录 shell；支持 ANSI 16 色、256 色和真彩色，鼠标上报、括号粘贴、输入法、可点击的链接；在面板与标签页之间移动时会话保留 |
+| 分屏 | 编辑区和终端区分别最多 3 栏，每栏有独立标签条；拖动标签即可分栏、合并或排序，不丢失文档或终端状态 |
+| 浮窗工作区 | 全局快捷键（默认 ⇧⌘E），独立的文件夹、文件树、标签页与草稿；可编辑并自动保存；支持图片与 PDF；可从主窗口的文件树或标签页移入文件；可选失焦自动隐藏 |
+| 工作区 | 文件树随外部修改自动更新、多选与批量操作、拖放打开、快速打开（⌘P）、支持正则和包含 / 排除范围的工作区搜索、未命名草稿、会话恢复、浅色 / 深色 / 跟随系统外观、自动保存 |
 | 界面语言 | 英文与简体中文，根据系统语言自动选择 |
 
 ## 安装
 
 ### 下载安装
 
-从 [Releases](https://github.com/BradZhone/feather/releases/latest) 下载 `FeatherView-<版本>-macos-universal.zip`，该安装包可在 Apple 芯片与 Intel 芯片的 Mac 上原生运行。解压后将 **FeatherView.app** 移至“应用程序”文件夹。
+从 [Releases](https://github.com/BradZhone/FeatherView/releases/latest) 下载 `FeatherView-<版本>-macos-universal.zip`，该安装包可在 Apple 芯片与 Intel 芯片的 Mac 上原生运行。解压后将 **FeatherView.app** 移至“应用程序”文件夹。
 
 本应用使用 ad-hoc 签名，未经 Apple 公证，首次启动时会被 Gatekeeper 拦截。可通过以下任一方式放行：
 
@@ -98,8 +120,8 @@ FeatherView 不是 IDE。它有意不提供语言服务器、调试器、Git 集
 需要安装 Xcode Command Line Tools（`xcode-select --install`）。
 
 ```bash
-git clone https://github.com/BradZhone/feather.git
-cd feather
+git clone https://github.com/BradZhone/FeatherView.git
+cd FeatherView
 make install        # 构建并安装到 /Applications；若该目录不可写，则安装到 ~/Applications
 ```
 
@@ -116,26 +138,38 @@ open -a FeatherView ~/projects/my-app
 
 文件会以最合适的视图打开。对于 Markdown、HTML、表格和 JSON，可通过“显示 → 预览”（⇧⌘V）、“并排预览”（⌥⌘V）或“仅源码”在渲染结果与源码之间切换。
 
+**浮窗工作区**：按 ⇧⌘E（或选择“显示 → 浮窗工作区”），然后在面板顶部选择文件夹。在主窗口中右键点按文件、文件夹或标签页，选择“在浮窗工作区中打开”或“移到浮窗工作区”即可送入浮窗。按 Esc 或再次按快捷键隐藏面板。
+
+**分栏**：⌘\\ 分屏编辑器，⌃1 / ⌃2 / ⌃3 聚焦对应的栏。双击标签或按 ⌃⌘M，可让当前聚焦的栏占用大部分宽度；拖动分隔条则手动设定栏宽。
+
+**终端**：⌃\` 显示或隐藏终端面板，⌥⌘T 新建终端，“文件 → 在此处打开终端”在所选文件夹中启动终端。终端获得焦点时，⌃C、⌃R、⌃G 等控制键直接传给 shell；⌘C 复制选中文字。
+
 ### 快捷键
 
 | 操作 | 快捷键 | 操作 | 快捷键 |
 |---|---|---|---|
 | 打开文件夹 | ⌘O | 快速打开 | ⌘P |
 | 切换工作区 | ⌃R | 在工作区中搜索 | ⇧⌘F |
-| 新建文档（草稿） | ⌘N | 查找 / 查找和替换 | ⌘F / ⌥⌘F |
+| 新建文档（草稿）/ 新建文件 | ⌘N / ⌥⌘N | 查找 / 查找和替换 | ⌘F / ⌥⌘F |
 | 保存 / 全部保存 | ⌘S / ⌥⌘S | 跳到行 | ⌘L |
 | 关闭标签页 / 重新打开关闭的标签页 | ⌘W / ⇧⌘T | 预览 / 并排预览 | ⇧⌘V / ⌥⌘V |
-| 自动换行 | ⌥⌘Z | 小地图 | ⌥⌘M |
+| 全屏预览 | ⌃⌘F | 后退 / 前进（跟随的链接） | ⌃⌘← / ⌃⌘→ |
+| 浮窗工作区（全局） | ⇧⌘E | 文件树 / 隐藏侧边栏 | ⌃⌘1 / ⌘B |
 | 添加下一个匹配项 / 选择所有匹配项 | ⌘D / ⇧⌘L | 在上方 / 下方添加光标 | ⌥⌘↑ / ⌥⌘↓ |
 | 上移 / 下移行 | ⌥↑ / ⌥↓ | 向上 / 向下复制行 | ⇧⌥↑ / ⇧⌥↓ |
 | 删除行 | ⇧⌘K | 切换行注释 | ⌘/ |
 | 折叠 / 展开 | ⌥⌘[ / ⌥⌘] | 扩大 / 缩小选区 | ⌃⇧⌘→ / ⌃⇧⌘← |
+| 终端面板 | ⌃` | 新建终端 | ⌥⌘T |
+| 分屏编辑器 | ⌘\ | 聚焦第 1–3 栏 | ⌃1 / ⌃2 / ⌃3 |
+| 最大化当前聚焦的栏 | ⌃⌘M | 自动换行 / 小地图 | ⌥⌘Z / ⌥⌘M |
 | 显示隐藏文件 | ⇧⌘. | 放大 / 缩小 / 还原 | ⌘= / ⌘- / ⌘0 |
 | 作为文本 / 十六进制打开 | ⌥⌘1 / ⌥⌘2 | 设置 | ⌘, |
 
+浮窗工作区内：⌘N 新建草稿，⌘S 保存，⌘W 关闭标签页，⌃⇥ 下一个标签页，⇧⌘V 切换源码 / 预览，⌘B 侧边栏，⌘[ / ⌘] 后退 / 前进，Esc 隐藏。
+
 ## 配置
 
-**设置**（⌘,）包括：外观（浅色、深色或跟随系统）、是否显示隐藏文件、始终隐藏的名称（如 `.git`、`.DS_Store`，支持通配符）、搜索时跳过的文件夹（如 `node_modules`）、是否遵循 `.gitignore`、自动保存、自动换行、小地图、括号与引号自动补全，以及 Markdown 预览是否加载网络图片。
+**设置**（⌘,）包括：外观（浅色、深色或跟随系统）、是否显示隐藏文件与始终隐藏的名称（如 `.git`、`.DS_Store`，支持通配符）、搜索时跳过的文件夹（如 `node_modules`）、是否遵循 `.gitignore`、自动保存、自动换行、小地图、括号与引号自动补全、Markdown 预览是否加载网络图片，以及浮窗工作区的快捷键、文件夹列表和失焦自动隐藏。
 
 **FeatherView → 默认打开方式…** 用于选择在访达中双击时由 FeatherView 打开的文件类型；取消勾选会恢复原来的应用。安装 FeatherView 本身不会更改任何文件类型的默认应用。
 
@@ -144,16 +178,18 @@ open -a FeatherView ~/projects/my-app
 ## 项目结构
 
 ```
-src/Support   本地化
-src/App       应用入口、窗口、菜单、标签页与文档管理、设置
+src/Support   本地化、全局快捷键、分屏容器与标签拖放
+src/App       应用入口、窗口、菜单、标签页与文档管理、浮窗工作区、设置
 src/Editor    文本缓冲区（piece table）、编辑器视图、语法高亮
 src/Files     文件树、文件夹监视、遍历与过滤、文件操作、类型识别
 src/Search    工作区搜索、快速打开
 src/Preview   Markdown、HTML、表格、树形与 Notebook 视图；Excel 工作簿模型
 src/Viewers   图片、SVG、PDF、十六进制、SQLite、压缩包、电子表格与 Word 查看器
+src/Terminal  PTY 会话、转义序列解析、字符网格、终端视图与面板
 Resources     界面文字的翻译（en、zh-Hans）
-tests         逻辑、Markdown 与真实视图三组测试
-scripts       安装、发布打包、资源占用对比、本地化检查
+tests         十组测试，从逻辑与 Markdown 解析到真实窗口、终端和浮窗工作区
+tools         应用图标，以及 README 截图（make screenshots）
+scripts       安装、发布打包、截图、资源占用对比、本地化检查
 ```
 
 设计取舍见 [docs/architecture.zh-Hans.md](docs/architecture.zh-Hans.md)；开发约定（包括如何新增或修改界面文字）见 [CONTRIBUTING.zh-Hans.md](CONTRIBUTING.zh-Hans.md)。
