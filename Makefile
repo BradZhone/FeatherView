@@ -23,7 +23,7 @@ CORE_SRC := src/Support/Localization.m src/Editor/PieceTable.m src/Editor/PieceT
             src/Terminal/TScreen.m src/Terminal/VTEscape.m src/Terminal/TSession.m
 MD_SRC   := src/Preview/Markdown.m src/Preview/MarkdownInline.m
 
-.PHONY: all run test clean install release sanitize analyze
+.PHONY: all run test clean install release sanitize analyze screenshots
 
 RES      := $(patsubst Resources/%,$(APP)/Contents/Resources/%,$(wildcard Resources/*.lproj/*.strings))
 
@@ -154,6 +154,14 @@ install: all
 # Universal (arm64 + x86_64) build, zipped with its checksum into dist/.
 release:
 	./scripts/release.sh
+
+# README images in docs/images/<lang>/, drawn by the real window (needs Screen Recording permission).
+build/screenshots: tools/screenshots.m $(LIB_SRC) $(HDR)
+	@mkdir -p build
+	clang $(CFLAGS) $(FRAMEWORKS) -o $@ tools/screenshots.m $(LIB_SRC)
+
+screenshots: build/screenshots
+	./scripts/screenshots.sh
 
 clean:
 	rm -rf build dist
