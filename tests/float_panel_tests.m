@@ -833,6 +833,60 @@ static void staysUpForItsOwnDialogs(NSString *dir) {
     [fp hide];
 }
 
+// Hide-on-blur must not depend on the panel's own resign-key alone: with the main window on another
+// display, or another app or desktop brought forward, the panel stayed up. Each of those hides it;
+// a sheet of the panel's own does not.
+static void hidesOnBlurElsewhere(NSString *dir) {
+    BOOL wasHide = FTSettings.shared.floatHidesWhenInactive;
+    FTSettings.shared.floatHidesWhenInactive = YES;
+    FloatPanel *fp = newPanel();
+    fp.folder = dir;
+    NSWindow *other = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 200, 100) styleMask:NSWindowStyleMaskTitled
+                                                    backing:NSBackingStoreBuffered defer:YES];
+    NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
+    void (^showSettled)(void) = ^{ [fp show]; spin(0.7); };     // past the show's own grace period
+
+    showSettled();
+    [nc postNotificationName:NSWindowDidBecomeKeyNotification object:other];
+    spin(0.1);
+    CHECK(!fp.visible, "another window taking the keyboard (the main window, elsewhere) hides the panel");
+
+    showSettled();
+    [nc postNotificationName:NSApplicationDidResignActiveNotification object:NSApp];
+    spin(0.1);
+    CHECK(!fp.visible, "the app losing focus hides the panel");
+
+    showSettled();
+    [NSWorkspace.sharedWorkspace.notificationCenter postNotificationName:NSWorkspaceActiveSpaceDidChangeNotification object:nil];
+    spin(0.1);
+    CHECK(!fp.visible, "switching desktop hides the panel");
+
+    // Right after showing, the show's own focus moves are not mistaken for the reader leaving.
+    [fp show];
+    [NSWorkspace.sharedWorkspace.notificationCenter postNotificationName:NSWorkspaceActiveSpaceDidChangeNotification object:nil];
+    spin(0.1);
+    CHECK(fp.visible, "a desktop change caused by showing does not hide it");
+    spin(0.7);
+
+    // A sheet of its own (the folder picker, a name prompt) takes key without hiding the panel.
+    NSWindow *sheet = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 200, 80) styleMask:NSWindowStyleMaskTitled
+                                                    backing:NSBackingStoreBuffered defer:YES];
+    [fp.panel beginSheet:sheet completionHandler:nil];
+    spin(0.2);
+    [nc postNotificationName:NSWindowDidResignKeyNotification object:fp.panel];
+    [nc postNotificationName:NSWindowDidBecomeKeyNotification object:sheet];
+    spin(0.1);
+    CHECK(fp.visible, "its own sheet does not hide it (attached: %d)", fp.panel.attachedSheet != nil);
+    [fp.panel endSheet:sheet];
+    spin(0.2);
+    // And once the sheet is gone, blur works again: nothing was left behind to switch it off.
+    [nc postNotificationName:NSWindowDidBecomeKeyNotification object:other];
+    spin(0.1);
+    CHECK(!fp.visible, "after the sheet closes, leaving the panel hides it again");
+
+    FTSettings.shared.floatHidesWhenInactive = wasHide;
+}
+
 // Auto-save, on the same setting as the main window. A file changed on disk behind the panel's
 // back is never overwritten silently.
 static void autoSave(NSString *dir) {
@@ -1494,6 +1548,7 @@ int main(void) {
             RUN(tabsRestore, tabsRestore(a));
             RUN(moveIntoPanel, moveIntoPanel(a));
             RUN(staysUpForItsOwnDialogs, staysUpForItsOwnDialogs(a));
+            RUN(hidesOnBlurElsewhere, hidesOnBlurElsewhere(a));
             RUN(autoSave, autoSave(a));
             RUN(controlsFitTheirStrip, controlsFitTheirStrip(a));
             RUN(folderList, folderList(a, b));

@@ -165,7 +165,8 @@ static BOOL floatDocDirty(FloatDoc *d) {
     BOOL _shortcutRelinquished;
     NSString *_frameName;
     BOOL _restoring;      // reopening last session's tabs: open from disk, never bounce elsewhere
-    NSInteger _modalDepth; // a sheet or alert of ours is up: don't let hide-on-blur take it down
+    NSInteger _modalDepth; // a runModal alert / save panel of ours is up: don't let hide-on-blur take it down
+    NSTimeInterval _shownAt;   // uptime of the last show, so the show's own focus moves don't count as blur
 }
 
 @synthesize autoSaveDelay = _autoSaveDelay;
@@ -189,13 +190,20 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     [self applyFolder];
     self.sidebarVisible = [ud() objectForKey:@"floatSidebarVisible"] ? [ud() boolForKey:@"floatSidebarVisible"] : YES;
     [self applyShortcut];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(settingsChanged:)
-                                               name:FTSettingsDidChange object:nil];
+    NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
+    [nc addObserver:self selector:@selector(settingsChanged:) name:FTSettingsDidChange object:nil];
+    // Hide-on-blur: any other window of the app taking the keyboard (the main window on another
+    // display), the app losing focus, or the reader switching desktop.
+    [nc addObserver:self selector:@selector(otherWindowBecameKey:) name:NSWindowDidBecomeKeyNotification object:nil];
+    [nc addObserver:self selector:@selector(appResignedActive:) name:NSApplicationDidResignActiveNotification object:nil];
+    [NSWorkspace.sharedWorkspace.notificationCenter addObserver:self selector:@selector(activeSpaceChanged:)
+                                                           name:NSWorkspaceActiveSpaceDidChangeNotification object:nil];
     return self;
 }
 
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
+    [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:self];
     [_watcher stop];
 }
 
@@ -413,9 +421,9 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     p.prompt = FTL(@"Choose");
     p.message = FTL(@"The folder the floating workspace shows");
     p.directoryURL = [NSURL fileURLWithPath:_folder ?: NSHomeDirectory()];
-    // The sheet is about to take the key window from the panel. Hold off hide-on-blur so the panel
-    // stays put underneath it rather than being pulled away the instant the sheet opens.
-    _modalDepth++;
+    // Hide-on-blur leaves the panel alone while this sheet is attached (see ownDialogIsUp), so no
+    // counter is kept here: one bumped across this async hop could be left behind and switch
+    // hide-on-blur off for good.
     __weak FloatPanel *weak = self;
     // "Add Folder…" comes from the header pull-down, whose action fires while AppKit is still
     // tearing the menu's tracking down. A sheet begun inside that unwind never appears — so it waits
@@ -424,7 +432,6 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
         FloatPanel *me = weak;
         if (!me) return;
         [p beginSheetModalForWindow:me->_panel completionHandler:^(NSModalResponse r) {
-            me->_modalDepth--;
             if (r == NSModalResponseOK) [me addFolder:p.URL.path];
         }];
     });
@@ -575,11 +582,9 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     tf.stringValue = initial;
     a.accessoryView = tf;
     a.window.initialFirstResponder = tf;
-    _modalDepth++;
-    __weak FloatPanel *weak = self;
+    __weak FloatPanel *weak = self;          // an attached sheet holds off hide-on-blur by itself
     [a beginSheetModalForWindow:_panel completionHandler:^(NSModalResponse r) {
         FloatPanel *me = weak;
-        if (me) me->_modalDepth--;
         if (r != NSAlertFirstButtonReturn) return;
         NSString *name = [tf.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
         NSString *err = FOValidateName(name);
@@ -1461,6 +1466,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     if (front && ![front isEqual:NSRunningApplication.currentApplication]) _cameFrom = front;
 
     [_panel setFrameUsingName:_frameName];
+    _shownAt = NSProcessInfo.processInfo.systemUptime;
     // Order the panel onto the space the reader is looking at *before* activating. The panel joins
     // every space, so ordered in first it lands on the current one; activating only then keeps the
     // app here rather than switching to the space FeatherView's main window is on — which is what
@@ -1494,12 +1500,38 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
 
 - (void)windowDidResignKey:(NSNotification *)n {
     [self flushAutoSave];               // switching away from the panel, as in the main window
-    // A sheet or alert of the panel's own (the folder picker, a save prompt) takes the key window
-    // from it. With hide-on-blur on, hiding here would pull that very dialog's host out from under
-    // it — the picker would flash and vanish, which is exactly what looked like "nothing happens".
-    if (_modalDepth > 0) return;
-    if (self.hidesWhenInactive && _panel.isVisible) [self hide];
+    [self hideForBlur];
 }
+
+// A sheet or alert of the panel's own (the folder picker, a name or save prompt) takes the key
+// window from it; hiding then would pull that dialog's host out from under it. An attached sheet is
+// checked directly rather than counted, so nothing can be left behind to switch hide-on-blur off;
+// the counter only covers the synchronous runModal paths, where it is paired on the stack.
+- (BOOL)ownDialogIsUp { return _modalDepth > 0 || _panel.attachedSheet != nil; }
+
+// The reader went somewhere else on purpose: another window, another app, another desktop. The
+// panel goes, and nobody else is activated — handing focus back to the app it came from would pull
+// the reader away from where they just clicked.
+- (void)hideForBlur {
+    if (!self.hidesWhenInactive || !_panel.isVisible || self.ownDialogIsUp) return;
+    _cameFrom = nil;
+    [self hide];
+}
+
+// Resign-key on the panel alone misses too much: across displays and desktops the panel can stop
+// being where the reader is without that firing in time, so these are watched as well.
+- (BOOL)justShown { return NSProcessInfo.processInfo.systemUptime - _shownAt < 0.6; }
+
+- (void)otherWindowBecameKey:(NSNotification *)n {
+    NSWindow *w = n.object;
+    if (w == _panel || w.sheetParent == _panel || self.justShown) return;
+    [self hideForBlur];
+}
+
+- (void)appResignedActive:(NSNotification *)n { [self hideForBlur]; }
+
+// Showing can itself move the reader to another desktop; that one is not a reason to hide.
+- (void)activeSpaceChanged:(NSNotification *)n { if (!self.justShown) [self hideForBlur]; }
 
 - (void)windowDidResize:(NSNotification *)n {
     if (!_sidebar.hidden) _treeWidth = _sidebar.frame.size.width;
