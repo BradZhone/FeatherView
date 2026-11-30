@@ -745,6 +745,32 @@ static void markdownTaskBoxes(void) {
     CHECK([text(ed) isEqualToString:@"- [x] a\n- [x] b\n"], "each toggle is its own undo step (%s)", text(ed).UTF8String);
     CHECK(![rawEditor(@"just text\n", @"t.md") toggleTaskOnLine:0], "a plain line has no box to toggle");
     CHECK([rawEditor(@"2) [ ] x\n", @"t.md") toggleTaskOnLine:0], "an ordered task box toggles too");
+
+    // Bare boxes, with no "- " in front, and "[]" with nothing inside: drawn, clickable, continued.
+    NSAttributedString *bare = [[MarkdownRenderer new] render:MDParse(@"[ ] a\n[] b\n")];
+    NSUInteger boxes = 0;
+    for (NSUInteger i = 0; i < bare.length; i++) {
+        NSTextAttachment *att = [bare attribute:NSAttachmentAttributeName atIndex:i effectiveRange:NULL];
+        if (!att) continue;
+        id link = [bare attribute:NSLinkAttributeName atIndex:i effectiveRange:NULL];
+        NSString *want = [NSString stringWithFormat:@"x-feather-task:%lu", (unsigned long)boxes];
+        CHECK(checkboxInk(att.image) > 0 && [[link description] isEqualToString:want],
+              "bare box %lu draws and links to its line (%s)", (unsigned long)boxes, [[link description] UTF8String]);
+        boxes++;
+    }
+    CHECK(boxes == 2, "both bare boxes render as checkboxes (%lu)", (unsigned long)boxes);
+    ed = rawEditor(@"[ ] a\n[] b\n", @"t.md");
+    [ed toggleTaskOnLine:0];
+    [ed toggleTaskOnLine:1];
+    CHECK([text(ed) isEqualToString:@"[x] a\n[x] b\n"], "clicking bare boxes checks them (%s)", text(ed).UTF8String);
+    [ed toggleTaskOnLine:1];
+    CHECK([text(ed) isEqualToString:@"[x] a\n[ ] b\n"], "and unchecks them (%s)", text(ed).UTF8String);
+    for (NSArray<NSString *> *c in @[@[@"[ ] a", @"[ ] a\n[ ] "], @[@"[] a", @"[] a\n[ ] "], @[@"[x] a", @"[x] a\n[ ] "],
+                                     @[@"- [] a", @"- [] a\n- [ ] "]]) {
+        ed = rawEditor(c[0], @"t.md");
+        [ed insertNewline:nil];
+        CHECK([text(ed) isEqualToString:c[1]], "Enter after \"%s\" carries an empty box (%s)", c[0].UTF8String, text(ed).UTF8String);
+    }
 }
 
 #pragma mark Drawing, wrapping, scale

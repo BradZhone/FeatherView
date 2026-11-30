@@ -328,6 +328,16 @@ static BOOL opens(uint8_t c) { return c == '(' || c == '[' || c == '{'; }
 
 #pragma mark Markdown list continuation
 
+// "[ ]", "[]", "[x]" or "[X]" at the start, then a space or nothing: the same boxes the preview draws.
+static BOOL isTaskBox(NSString *s) {
+    NSUInteger n = s.length;
+    if (n < 2 || [s characterAtIndex:0] != '[') return NO;
+    NSUInteger close = [s characterAtIndex:1] == ']' ? 1 : (n >= 3 && [s characterAtIndex:2] == ']') ? 2 : 0;
+    if (!close) return NO;
+    if (close == 2) { unichar c = [s characterAtIndex:1]; if (c != ' ' && c != 'x' && c != 'X') return NO; }
+    return close + 1 == n || [s characterAtIndex:close + 1] == ' ';
+}
+
 // Enter on a Markdown list line carries the marker to the next line: "- ", "* ", "+ ", a task box
 // "- [ ] " (always unchecked on the new line), or the next number of an ordered list. On an item with
 // no content it leaves the list instead, clearing the marker. Only a single caret at the end of the
@@ -349,10 +359,11 @@ static BOOL opens(uint8_t c) { return c == '(' || c == '[' || c == '{'; }
     // how the reader drops a marker they did not want). So a bare "- [ ]" continues to another box.
     NSString *marker = nil;           // the next line's marker, without the indent
     unichar m = rest.length ? [rest characterAtIndex:0] : 0;
-    if ((m == '-' || m == '*' || m == '+') && rest.length >= 2 && [rest characterAtIndex:1] == ' ') {
-        NSString *after = [rest substringFromIndex:2];
-        BOOL task = after.length >= 3 && [after characterAtIndex:0] == '[' && [after characterAtIndex:2] == ']'
-                 && (after.length == 3 || [after characterAtIndex:3] == ' ');
+    NSUInteger boxEnd = [rest rangeOfString:@"] "].location;      // as in the preview, a bare box needs a space after it
+    if (isTaskBox(rest) && boxEnd != NSNotFound && boxEnd <= 2) {
+        marker = @"[ ] ";             // a bare box, no "- " in front: the next line gets one the same way
+    } else if ((m == '-' || m == '*' || m == '+') && rest.length >= 2 && [rest characterAtIndex:1] == ' ') {
+        BOOL task = isTaskBox([rest substringFromIndex:2]);
         marker = task ? [NSString stringWithFormat:@"%C [ ] ", m] : [NSString stringWithFormat:@"%C ", m];
     } else if (m >= '0' && m <= '9') {
         NSUInteger d = 0;

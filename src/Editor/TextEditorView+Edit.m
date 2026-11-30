@@ -431,13 +431,17 @@ static BOOL mergeInto(EditBatch *p, EditBatch *b) {
         while (i < le && [_buf byteAt:i] >= '0' && [_buf byteAt:i] <= '9') i++;
         if (i >= le || ([_buf byteAt:i] != '.' && [_buf byteAt:i] != ')')) return NO;
         i++;
-    } else {
-        return NO;
     }
-    if (i >= le || [_buf byteAt:i] != ' ') return NO;            // a space must follow the marker
-    i++;
-    if (i + 3 > le) return NO;                                   // room for "[x]"
-    if ([_buf byteAt:i] != '[' || [_buf byteAt:i + 2] != ']') return NO;
+    if (m != '[') {                                              // a bare "[ ] x" has no marker before its box
+        if (i >= le || [_buf byteAt:i] != ' ') return NO;        // a space must follow the marker
+        i++;
+    }
+    if (i + 2 > le || [_buf byteAt:i] != '[') return NO;
+    if ([_buf byteAt:i + 1] == ']') {                            // "[]": checking it fills in the x
+        [self replaceRange:NSMakeRange(i + 1, 0) withString:@"x" kind:GroupOther];
+        return YES;
+    }
+    if (i + 3 > le || [_buf byteAt:i + 2] != ']') return NO;     // room for "[x]"
     uint8_t state = [_buf byteAt:i + 1];
     if (state != ' ' && state != 'x' && state != 'X') return NO;
     [self replaceRange:NSMakeRange(i + 1, 1) withString:state == ' ' ? @"x" : @" " kind:GroupOther];
