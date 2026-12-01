@@ -636,6 +636,8 @@ static void mainWindowCommandsAreOff(NSString *dir) {
     app->_content.alertHandler = ^NSModalResponse(NSAlert *al) { return NSAlertSecondButtonReturn; };
     [app openRoot:dir];
     FloatPanel *fp = app.floatPanel;
+    if (!gPanels) gPanels = [NSMutableArray array];
+    [gPanels addObject:fp];   // its hot key follows the setting: let it go with the others later
     fp.folder = dir;
 
     SEL mainOnly[] = {@selector(newTerminal:), @selector(toggleTerminalPanel:), @selector(splitEditor:),
@@ -1125,6 +1127,7 @@ static void globalShortcut(NSString *folder) {
     CHECK([fp.shortcut isEqualToString:@"⌥⌘J"] && fp.shortcutRegistered,
           "it can be changed (%s, registered=%d)", fp.shortcut.UTF8String, fp.shortcutRegistered);
     FloatPanel *next = [FloatPanel new];
+    [gPanels addObjectsFromArray:@[fp, next]];   // both follow the setting from here on; released later
     CHECK([next.shortcut isEqualToString:@"⌥⌘J"], "and is remembered across launches");
 
     // Two holders of one combination: the second must be refused, not silently dead. This is what
@@ -1164,7 +1167,8 @@ static void globalShortcut(NSString *folder) {
 static void menuItemDoesNotClaimTheShortcut(void) {
     AppDelegate *app = [AppDelegate new];
     [app buildMenu];
-    (void)app.floatPanel;        // the app builds it at launch, which is when the hot key registers
+    if (!gPanels) gPanels = [NSMutableArray array];
+    [gPanels addObject:app.floatPanel];   // its hot key follows the setting: let it go with the others later
     NSMenuItem *floatItem = nil, *fileTree = nil;
     for (NSMenuItem *top in NSApp.mainMenu.itemArray)
         for (NSMenuItem *i in top.submenu.itemArray) {
@@ -1496,11 +1500,27 @@ static void builtLazily(void) {
     CHECK(app->_float == nil, "still no panel");
     CHECK([app windowShouldClose:app->_win], "the window closes with no panel in existence");
 
+    // At launch only the shortcut is registered, so the panel (window, tree, restored tabs) is never
+    // built for a session that doesn't use it — and the shortcut still answers from any app.
+    releaseEarlierShortcuts();      // panels from earlier tests follow the setting and would grab it first
+    NSString *was = FTSettings.shared.floatShortcut;
+    FTSettings.shared.floatShortcut = @"⌃⌥⇧F9";       // one nothing else on this Mac holds
+    [app armFloatShortcut];
+    CHECK(app->_float == nil, "arming the shortcut does not build the panel");
+    CHECK(app.floatShortcutRegistered, "but the shortcut is registered (%s)", app.floatShortcutProblem.UTF8String ?: "");
+    [app validateMenuItem:mi];
+    CHECK([mi.title containsString:@"⌃⌥⇧F9"] && app->_float == nil, "the menu names it without building the panel (%s)", mi.title.UTF8String);
+    FTSettings.shared.floatShortcut = @"⌃⌥⇧F8";       // changed in Settings before first use
+    CHECK(app->_float == nil && app.floatShortcutRegistered, "a changed shortcut is followed before the panel exists");
+
     FloatPanel *fp = app.floatPanel;
     CHECK(fp != nil && app->_float == fp, "asking for it builds it once");
     CHECK(app.floatPanel == fp, "and keeps the same one");
+    CHECK(fp.shortcutRegistered && [fp.shortcut isEqualToString:@"⌃⌥⇧F8"],
+          "the panel takes the combination over: the launch registration let it go (%s)", fp.shortcutProblem.UTF8String ?: "");
     CHECK([app windowShouldClose:app->_win], "and still closes with a panel holding nothing unsaved");
     fp.shortcut = @"";        // give the hot key back, this panel outlives the test
+    FTSettings.shared.floatShortcut = was;
 }
 
 // The panel's state lives in NSUserDefaults, and CFFIXED_USER_HOME does not isolate a binary with

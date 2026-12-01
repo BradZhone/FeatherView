@@ -6,6 +6,7 @@
 #import "WelcomeView.h"
 #import "FileWatcher.h"
 #import "FloatPanel.h"
+#import "HotKey.h"
 
 @interface AppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, NSSplitViewDelegate, NSMenuDelegate, NSMenuItemValidation> {
 @public
@@ -33,9 +34,16 @@
     FileWatcher *_watcher;                              // the workspace folder
     __weak NSWindow *_keyWindowOverride;                // tests: stands in for NSApp.keyWindow
     FloatPanel *_float;                                 // the floating workspace, built on first use
+    FTHotKey *_floatHotKey;                             // its shortcut until then (see -armFloatShortcut)
 }
 // The floating workspace panel; built the first time it is asked for.
 - (FloatPanel *)floatPanel;
+// Registers the panel's system-wide shortcut without building the panel (a window, a file tree and
+// any restored tabs). Called at launch; pressing the shortcut builds the panel and hands it over.
+- (void)armFloatShortcut;
+// The shortcut's state for the menu and Settings, from the panel once it exists.
+@property (nonatomic, readonly) BOOL floatShortcutRegistered;
+@property (nonatomic, readonly) NSString *floatShortcutProblem;
 - (void)toggleFloatPanel:(id)sender;
 - (void)openRoot:(NSString *)root;
 - (BOOL)switchToRoot:(NSString *)root;     // asks about unsaved tabs first

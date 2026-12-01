@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 RUNS=${1:-3}
 SETTLE=${2:-20}
 TMP=$(mktemp -d /tmp/fv-bench.XXXXXX)
-FV_SRC=build/FeatherView.app
+FV_SRC=${FV_SRC:-build/FeatherView.app}      # FV_SRC=<path>.app measures another build
 VSCODE="/Applications/Visual Studio Code.app/Contents/MacOS/Electron"
 ZED_APP=${ZED_APP:-$(mdfind "kMDItemCFBundleIdentifier == 'dev.zed.Zed'" | head -1)}
 CHROME=${CHROME_APP:-$(mdfind "kMDItemCFBundleIdentifier == 'com.google.Chrome'" | head -1)}
@@ -114,7 +114,14 @@ launch() {   # app scenario → prints root pid
     case $app in
     FeatherView)
         local args=("$WS"); for f in ${files[@]+"${files[@]}"}; do args+=(--open "$f"); done
-        "$FV_APP/Contents/MacOS/FeatherView" "${args[@]}" >/dev/null 2>&1 & echo $! ;;
+        # FV_BACKGROUND=1 shows the window without activating the app (it never takes the keyboard);
+        # with it, FV_WINDOW_FRAME="x y w h" (screen coordinates) puts the window on a chosen display.
+        if [ -n "${FV_BACKGROUND:-}" ]; then
+            FEATHERVIEW_BACKGROUND=1 FEATHERVIEW_WINDOW_FRAME="${FV_WINDOW_FRAME:-}" \
+                "$FV_APP/Contents/MacOS/FeatherView" "${args[@]}" >/dev/null 2>&1 & echo $!
+        else
+            "$FV_APP/Contents/MacOS/FeatherView" "${args[@]}" >/dev/null 2>&1 & echo $!
+        fi ;;
     "VS Code")
         "$VSCODE" --user-data-dir "$TMP/vscode/data" --extensions-dir "$TMP/vscode/ext" --new-window \
             --skip-release-notes --skip-welcome --disable-workspace-trust "$WS" ${files[@]+"${files[@]}"} >/dev/null 2>&1 & echo $! ;;
@@ -133,7 +140,7 @@ stop() {   # root pid + extra pids
 }
 
 measure() {   # app scenario run → TSV row
-    local before after extra root pids mem=0 n=0 cpu
+    local before after extra root pids mem=0 n=0 cpu surf
     fresh_workspace
     before=$(xpc_pids)
     root=$(launch "$1" "$2")
@@ -144,7 +151,10 @@ measure() {   # app scenario run → TSV row
     pids=$( (descendants "$root"; for p in $extra; do echo "$p"; done) | sort -un)
     for p in $pids; do m=$(footprint_mb "$p"); [ -n "$m" ] && { mem=$(echo "$mem + $m" | bc); n=$((n + 1)); }; done
     cpu=$(cpu_seconds "$(echo $pids | tr ' ' ',')")
-    printf "%s\t%s\t%s\t%s\t%s\t%s\n" "$1" "$2" "$3" "$mem" "$n" "$cpu"
+    # The main process's IOSurface (window backing stores) scales with the display's pixel density:
+    # a Retina display holds four times the pixels of a 1x one for the same window.
+    surf=$(footprint -p "$root" 2>/dev/null | awk '$NF == "IOSurface" { v = $1; if ($2 == "KB") v /= 1024; else if ($2 == "GB") v *= 1024; printf "%.1f", v; exit }')
+    printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\n" "$1" "$2" "$3" "$mem" "$n" "$cpu" "${surf:-}"
     stop "$root" "$extra"
     rm -rf "$(dirname "$WS")"
 }
@@ -156,8 +166,15 @@ for app in "${APPS[@]}"; do          # first launch: profiles, caches, language 
 done
 [ -z "${ONLY:-}" ] && { log "warm-up Chrome"; fresh_workspace; r=$(launch Chrome html); sleep "$SETTLE"; stop "$r" ""; }
 
-printf "app\tscenario\trun\tmemory_mb\tprocesses\tcpu_s\n"
+HTML_APPS=(FeatherView Chrome)      # ONLY=FeatherView keeps its HTML scenario; another ONLY drops it
+[ -n "${ONLY:-}" ] && HTML_APPS=(); [ "${ONLY:-}" = FeatherView ] && HTML_APPS=(FeatherView)
+SCENARIOS=${SCENARIOS:-idle mixed biglog html}      # e.g. SCENARIOS=mixed reruns one scenario
+printf "app\tscenario\trun\tmemory_mb\tprocesses\tcpu_s\twindow_surface_mb\n"
 for run in $(seq 1 "$RUNS"); do
-    for sc in idle mixed biglog; do for app in "${APPS[@]}"; do log "$app $sc #$run"; measure "$app" "$sc" "$run"; done; done
-    [ -z "${ONLY:-}" ] && for app in FeatherView Chrome; do log "$app html #$run"; measure "$app" html "$run"; done
+    for sc in idle mixed biglog; do
+        [[ " $SCENARIOS " == *" $sc "* ]] || continue
+        for app in "${APPS[@]}"; do log "$app $sc #$run"; measure "$app" "$sc" "$run"; done
+    done
+    [[ " $SCENARIOS " == *" html "* ]] || continue
+    for app in ${HTML_APPS[@]+"${HTML_APPS[@]}"}; do log "$app html #$run"; measure "$app" html "$run"; done
 done

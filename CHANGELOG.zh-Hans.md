@@ -4,6 +4,13 @@
 
 本文件记录 FeatherView 的所有重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。1.0 之前，次版本号的变化可能包含不兼容的改动。
 
+## [1.0.1] — 2026-12-02
+
+### 变更
+
+- 内存占用更低：仅打开工作区时约 25 MB（1.0.0 约 32 MB），打开文件后减少 6–9 MB。浮窗工作区改为首次显示时才创建，此前只注册全局快捷键；只用于填充背景的视图不再保留整窗大小的绘制缓冲区。
+- 安装说明补充了 macOS 15 上打开未签名版本的方法（右键“打开”已无法绕过 Gatekeeper）。
+
 ## [1.0.0] — 2026-11-30
 
 首个稳定版本：可在任何应用旁使用的浮窗工作区、编辑器与终端分栏，以及更好用的 Markdown 编辑与预览。
@@ -203,6 +210,7 @@
 - 文件树多选与批量操作；SVG 与 TypeScript 文件识别；新图标与配色。
 - 原生 Markdown 渲染、HTML 预览、图片、PDF 与十六进制查看器、小地图、自动保存、会话恢复。
 
+[1.0.1]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.1
 [1.0.0]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.0
 [0.21.0]: https://github.com/BradZhone/FeatherView/releases/tag/v0.21.0
 [0.20.0]: https://github.com/BradZhone/FeatherView/releases/tag/v0.20.0

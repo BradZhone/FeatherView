@@ -16,11 +16,15 @@ static const CGFloat kSidebarW = 260;
 @interface SidebarView : NSView
 @end
 @implementation SidebarView
-- (BOOL)isFlipped { return YES; }
-- (void)drawRect:(NSRect)dirty {
-    [NSColor.windowBackgroundColor setFill];
-    NSRectFill(NSIntersectionRect(dirty, self.bounds));
+- (instancetype)initWithFrame:(NSRect)f {
+    if ((self = [super initWithFrame:f])) self.wantsLayer = YES;
+    return self;
 }
+- (BOOL)isFlipped { return YES; }
+// A plain fill, as the layer's colour rather than drawn: a view that draws keeps a bitmap of its
+// whole size (several MB for a column on a Retina display); a layer colour costs nothing.
+- (BOOL)wantsUpdateLayer { return YES; }
+- (void)updateLayer { self.layer.backgroundColor = NSColor.windowBackgroundColor.CGColor; }
 @end
 
 @interface SidebarSplitView : NSSplitView
@@ -83,12 +87,23 @@ static const CGFloat kSidebarW = 260;
         [self openRoot:root.stringByStandardizingPath];
     }
     [_content adoptUntitledBackups:self.orphanUntitledBackups];
-    // Built at launch, not on first use: its shortcut is a system-wide one and has to answer
-    // straight away, from whatever app is in front. The panel itself is cheap — no file tree is
-    // read until it has a folder, and no window is shown until it is asked for.
-    (void)self.floatPanel;
+    // The floating workspace's shortcut is system-wide and has to answer straight away, from
+    // whatever app is in front — but the panel itself (its window, file tree, watcher and restored
+    // tabs) is built only when it is first asked for, so a session that never opens it pays nothing.
+    [self armFloatShortcut];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [ArchivePreview removeStaleExtractions]; [DocumentPreview removeStaleRenderings]; });
     [self openPendingFiles];
+    // FEATHERVIEW_BACKGROUND (scripts/bench.sh): the window is shown, composited and measured like
+    // any other, but the app is not activated, so a benchmark never takes the keyboard from the user.
+    NSDictionary *env = NSProcessInfo.processInfo.environment;
+    if (env[@"FEATHERVIEW_BACKGROUND"]) {
+        // FEATHERVIEW_WINDOW_FRAME="x y w h" picks the display; a saved frame isn't restored onto a
+        // secondary display for an app that never activates.
+        NSRect at = NSRectFromString(env[@"FEATHERVIEW_WINDOW_FRAME"] ?: @"");
+        if (at.size.width > 0 && at.size.height > 0) [_win setFrame:at display:NO];
+        [_win orderFrontRegardless];
+        return;
+    }
     [_win makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
 }
@@ -124,8 +139,24 @@ static const CGFloat kSidebarW = 260;
 
 // Built on first use: someone who never opens it pays nothing, and no second file tree or watcher
 // exists until then.
+- (void)armFloatShortcut {
+    if (_float) return;                            // the panel keeps its own from then on
+    if (!_floatHotKey) {
+        __weak typeof(self) weakSelf = self;
+        _floatHotKey = [[FTHotKey alloc] initWithHandler:^{ [weakSelf toggleFloatPanel:nil]; }];
+    }
+    _floatHotKey.shortcut = FTSettings.shared.floatShortcut;
+}
+
+- (BOOL)floatShortcutRegistered { return _float ? _float.shortcutRegistered : _floatHotKey.registered; }
+- (NSString *)floatShortcutProblem { return _float ? _float.shortcutProblem : _floatHotKey.problem; }
+
 - (FloatPanel *)floatPanel {
     if (_float) return _float;
+    // Give the combination back before the panel registers it: macOS holds one registration per
+    // combination, and the panel's own then follows the setting.
+    _floatHotKey.shortcut = @"";
+    _floatHotKey = nil;
     _float = [FloatPanel new];
     __weak typeof(self) weakSelf = self;
     // What the panel can't show itself — an image, a PDF, a file the main window is already
@@ -302,6 +333,8 @@ static const CGFloat kSidebarW = 260;
 // Settings window / menu toggles → every part that depends on them.
 - (void)applySettings:(NSNotification *)n {
     FTSettings *st = FTSettings.shared;
+    // Before the panel exists its shortcut is ours to follow; the panel follows it itself after.
+    if (_floatHotKey && ![_floatHotKey.shortcut isEqualToString:st.floatShortcut]) _floatHotKey.shortcut = st.floatShortcut;
     [AppDelegate applyAppearance:st.appearance];
     // Text colours in a cached render are dynamic and follow the appearance, but rasterized
     // images (an SVG drawn in currentColor) are baked, so those renders are dropped.

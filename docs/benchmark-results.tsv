@@ -1,34 +1,34 @@
-app	scenario	run	memory_mb	processes	cpu_s
-FeatherView	idle	1	22.0	1	0.1
-VS Code	idle	1	560.9	7	3.7
-Zed	idle	1	106.2	2	0.7
-FeatherView	mixed	1	67.0	1	0.3
-VS Code	mixed	1	768.1	7	4.8
-Zed	mixed	1	121.2	2	1.0
-FeatherView	biglog	1	41.0	1	0.1
-VS Code	biglog	1	715.9	7	5.0
-Zed	biglog	1	255.1	2	1.2
-FeatherView	html	1	92.4	4	0.4
-Chrome	html	1	193.6	7	0.9
-FeatherView	idle	2	22.0	1	0.1
-VS Code	idle	2	512.9	7	3.7
-Zed	idle	2	126.1	2	0.7
-FeatherView	mixed	2	66.0	1	0.3
-VS Code	mixed	2	704.3	7	5.3
-Zed	mixed	2	121.1	2	0.9
-FeatherView	biglog	2	41.0	1	0.1
-VS Code	biglog	2	716.9	7	5.0
-Zed	biglog	2	236.0	2	1.2
-FeatherView	html	2	75.4	4	0.5
-Chrome	html	2	191.6	7	0.9
-FeatherView	idle	3	23.0	1	0.1
-VS Code	idle	3	535.0	7	3.7
-Zed	idle	3	109.2	2	0.7
-FeatherView	mixed	3	67.0	1	0.3
-VS Code	mixed	3	706.0	7	5.3
-Zed	mixed	3	138.1	2	0.8
-FeatherView	biglog	3	43.0	1	0.1
-VS Code	biglog	3	715.3	7	5.2
-Zed	biglog	3	256.1	2	1.2
-FeatherView	html	3	97.5	4	0.4
-Chrome	html	3	193.6	7	0.9
+app	scenario	run	memory_mb	processes	cpu_s	window_surface_mb
+FeatherView	idle	1	22.0	1	0.4	
+VS Code	idle	1	576.0	7	3.9	
+Zed	idle	1	133.2	2	1.2	45.0
+FeatherView	mixed	1	69.0	1	0.8	16.0
+VS Code	mixed	1	697.0	7	5.3	
+Zed	mixed	1	150.2	2	1.4	45.0
+FeatherView	biglog	1	49.0	1	0.4	17.0
+VS Code	biglog	1	728.9	7	5.2	
+Zed	biglog	1	266.2	2	1.9	45.0
+FeatherView	html	1	80.4	4	1.1	0.0
+Chrome	html	1	201.9	7	0.9	
+FeatherView	idle	2	25.0	1	0.5	
+VS Code	idle	2	535.0	7	3.8	
+Zed	idle	2	136.1	2	1.2	45.0
+FeatherView	mixed	2	70.0	1	0.6	16.0
+VS Code	mixed	2	700.1	7	5.2	
+Zed	mixed	2	149.1	2	1.3	45.0
+FeatherView	biglog	2	49.0	1	0.4	17.0
+VS Code	biglog	2	706.0	7	5.2	
+Zed	biglog	2	266.1	2	1.8	45.0
+FeatherView	html	2	98.4	4	0.6	0.0
+Chrome	html	2	198.9	7	0.9	
+FeatherView	idle	3	25.0	1	0.3	
+VS Code	idle	3	535.9	7	3.7	
+Zed	idle	3	114.1	2	1.0	23.0
+FeatherView	mixed	3	70.0	1	0.5	16.0
+VS Code	mixed	3	694.2	7	5.0	
+Zed	mixed	3	142.2	2	1.3	45.0
+FeatherView	biglog	3	49.0	1	0.6	17.0
+VS Code	biglog	3	723.2	7	5.7	
+Zed	biglog	3	265.4	2	2.0	45.0
+FeatherView	html	3	103.2	4	0.7	0.0
+Chrome	html	3	200.8	7	1.1	

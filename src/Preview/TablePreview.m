@@ -11,6 +11,7 @@ static const NSUInteger kMaxRows = 500000, kSyncBytes = 4u << 20;
 - (instancetype)initWithFrame:(NSRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     FTClipToBounds(self);
+    self.wantsLayer = YES;
     _sortColumn = -1;
     _sortAscending = YES;
     _headerChoice = -1;
@@ -96,7 +97,10 @@ static const NSUInteger kMaxRows = 500000, kSyncBytes = 4u << 20;
 
 - (void)dealloc { [NSNotificationCenter.defaultCenter removeObserver:self]; }
 - (BOOL)isFlipped { return YES; }
-- (void)drawRect:(NSRect)r { [NSColor.textBackgroundColor setFill]; NSRectFill(NSIntersectionRect(r, self.bounds)); }
+// A plain fill, as the layer's colour rather than drawn: a view that draws keeps a bitmap of its
+// whole size (several MB for a column on a Retina display); a layer colour costs nothing.
+- (BOOL)wantsUpdateLayer { return YES; }
+- (void)updateLayer { self.layer.backgroundColor = NSColor.textBackgroundColor.CGColor; }
 
 - (void)setExtraInfo:(NSString *)e { _extraInfo = [e copy]; [self updateInfo]; }
 - (NSView *)focusView { return _table; }

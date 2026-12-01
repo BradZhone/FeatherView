@@ -30,7 +30,7 @@ A development machine already runs an IDE, a browser, containers, terminals and 
 
 FeatherView does that work in one native window:
 
-- **Light.** About 20–70 MB of memory and a 4 MB universal binary — roughly a tenth of an Electron editor. Written in Objective-C on AppKit with no third-party dependencies.
+- **Light.** About 25–70 MB of memory and a 4 MB universal binary — roughly a tenth of an Electron editor. Written in Objective-C on AppKit with no third-party dependencies.
 - **Every file in its best form.** A rendered page, a sortable table, a collapsible tree, an image or a PDF — with the source one keystroke away for editing.
 - **A glance away.** A global shortcut brings up a floating workspace over any app, for notes and checklists you keep beside your work.
 
@@ -42,13 +42,13 @@ Measured on the same workspace with the same files; median of three runs. Memory
 
 | Scenario | FeatherView | VS Code | Zed | Chrome |
 |---|---:|---:|---:|---:|
-| Workspace open, no files | **22 MB** | 535 MB | 109 MB | — |
-| Source file, Markdown, JSON and a 20,000-row CSV | **67 MB** | 706 MB | 121 MB | — |
-| 50 MB log file | **41 MB** | 716 MB | 255 MB | — |
-| AI-generated HTML report | **92 MB** | — | — | 194 MB |
-| Application size | **4 MB** | 659 MB | 176 MB | 1.4 GB |
+| Workspace open, no files | **25 MB** | 536 MB | 133 MB | — |
+| Source file, Markdown, JSON and a 20,000-row CSV | **70 MB** | 697 MB | 149 MB | — |
+| 50 MB log file | **49 MB** | 723 MB | 266 MB | — |
+| AI-generated HTML report | **98 MB** | — | — | 201 MB |
+| Application size | **4 MB** | 659 MB | 176 MB | 1.5 GB |
 
-<sub>Apple M4, 16 GB, macOS 15.5. FeatherView 0.15.0; VS Code 1.107.1 and Zed 1.26.2 with fresh profiles and no extensions; Chrome 157. The comparison reflects the cost of viewing and light editing; VS Code and Zed provide substantially more functionality.</sub>
+<sub>Apple M4, 16 GB, macOS 15.5. FeatherView 1.0.1; VS Code 1.107.1 and Zed 1.27.0 with fresh profiles and no extensions; Chrome 158. The comparison reflects the cost of viewing and light editing; VS Code and Zed provide substantially more functionality.</sub>
 
 ## Highlights
 
@@ -117,9 +117,9 @@ Download `FeatherView-<version>-macos-universal.zip` from [Releases](https://git
 
 The application is ad-hoc signed and not notarized by Apple, so Gatekeeper blocks the first launch. Allow it once using any of the following:
 
-- In Finder, Control-click FeatherView and choose **Open**, then **Open** again.
-- Open **System Settings → Privacy & Security** and click **Open Anyway**.
-- Run `xattr -dr com.apple.quarantine /Applications/FeatherView.app` in Terminal.
+- Try to open FeatherView once, then open **System Settings → Privacy & Security** and click **Open Anyway**.
+- Or run `xattr -dr com.apple.quarantine /Applications/FeatherView.app` in Terminal.
+- On macOS 14 and earlier, Control-clicking FeatherView in Finder and choosing **Open** also works; macOS 15 removed that shortcut.
 
 ### Build from source
 

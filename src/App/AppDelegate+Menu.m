@@ -381,9 +381,9 @@ static __weak NSResponder *gFocusOverride;
         mi.state = _float.visible ? NSControlStateValueOn : NSControlStateValueOff;
         // The shortcut is a global hot key, so it can't be the item's key equivalent; showing it in
         // the title is how the reader finds out what it is. A refused one is said so plainly.
-        NSString *s = _float.shortcut;
+        NSString *s = FTSettings.shared.floatShortcut;     // the panel may not exist yet
         mi.title = !s.length ? FTL(@"Floating Workspace")
-                 : _float.shortcutRegistered ? [NSString stringWithFormat:FTL(@"Floating Workspace (%@)"), s]
+                 : self.floatShortcutRegistered ? [NSString stringWithFormat:FTL(@"Floating Workspace (%@)"), s]
                  : [NSString stringWithFormat:FTL(@"Floating Workspace (%@ unavailable)"), s];
         return YES;
     }
@@ -502,13 +502,14 @@ static __weak NSResponder *gFocusOverride;
 - (void)toggleHidden:(id)s { FTSettings.shared.showHidden = !FTSettings.shared.showHidden; }
 - (void)showSettings:(id)s {
     SettingsWindow *w = SettingsWindow.shared;
-    // Only the panel knows whether macOS gave it the combination; the window asks it so a refused
-    // shortcut is said out loud rather than being a key that does nothing.
+    // Only the registration knows whether macOS gave it the combination; the window asks so a
+    // refused shortcut is said out loud rather than being a key that does nothing. Asking must not
+    // build the panel, so the answer comes from whichever holds the shortcut.
     __weak typeof(self) weakSelf = self;
     w.floatShortcutStatus = ^NSString * {
         AppDelegate *me = weakSelf;
-        FloatPanel *fp = me ? me.floatPanel : nil;
-        return fp.shortcut.length && !fp.shortcutRegistered ? fp.shortcutProblem : nil;
+        if (!me) return nil;
+        return FTSettings.shared.floatShortcut.length && !me.floatShortcutRegistered ? me.floatShortcutProblem : nil;
     };
     [w reloadFromSettings];
     [w showWindow:nil];

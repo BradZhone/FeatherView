@@ -82,11 +82,15 @@ static const NSInteger kTreeMenuTag = 0x5107;    // a context-menu item stamped 
 @interface FloatBackdrop : NSView
 @end
 @implementation FloatBackdrop
-- (BOOL)isFlipped { return YES; }
-- (void)drawRect:(NSRect)dirty {
-    [NSColor.windowBackgroundColor setFill];
-    NSRectFill(NSIntersectionRect(dirty, self.bounds));
+- (instancetype)initWithFrame:(NSRect)f {
+    if ((self = [super initWithFrame:f])) self.wantsLayer = YES;
+    return self;
 }
+- (BOOL)isFlipped { return YES; }
+// A plain fill, as the layer's colour rather than drawn: a view that draws keeps a bitmap of its
+// whole size (several MB for a column on a Retina display); a layer colour costs nothing.
+- (BOOL)wantsUpdateLayer { return YES; }
+- (void)updateLayer { self.layer.backgroundColor = NSColor.windowBackgroundColor.CGColor; }
 @end
 
 // Draws the divider itself so it disappears with the sidebar. Deliberately paired with *not*
