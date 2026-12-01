@@ -2114,10 +2114,26 @@ static void recentAndAppearance(NSString *dir) {
           [d->_win.effectiveAppearance.name isEqual:NSAppearanceNameDarkAqua], "深色 applies to the window and is remembered");
     [d validateMenuItem:dark];
     CHECK(dark.state == NSControlStateValueOn, "the chosen mode is ticked");
+    // Plain-fill views paint with their layer's colour instead of drawing (no backing bitmap); the
+    // colour must follow the appearance like the drawn version did.
+    // The test window is never put on screen, where AppKit skips display; update the layer the way
+    // a display pass would, in the view's appearance.
+    BOOL (^layerShows)(NSView *, NSColor *) = ^BOOL(NSView *v, NSColor *expected) {
+        [v.effectiveAppearance performAsCurrentDrawingAppearance:^{ [v updateLayer]; }];
+        __block NSColor *want = nil;
+        [v.effectiveAppearance performAsCurrentDrawingAppearance:^{ want = [NSColor colorWithCGColor:expected.CGColor]; }];
+        NSColor *got = v.layer.backgroundColor ? [NSColor colorWithCGColor:v.layer.backgroundColor] : nil;
+        got = [got colorUsingColorSpace:NSColorSpace.sRGBColorSpace]; want = [want colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+        return got && fabs(got.redComponent - want.redComponent) + fabs(got.greenComponent - want.greenComponent) + fabs(got.blueComponent - want.blueComponent) < 0.02;
+    };
+    CHECK(layerShows(d->_sidebar, NSColor.windowBackgroundColor), "the sidebar's fill turns dark with the window");
+    CHECK(layerShows(d->_welcome, NSColor.textBackgroundColor), "the welcome page's fill turns dark with the window");
     NSMenuItem *light = [[NSMenuItem alloc] initWithTitle:@"浅色" action:@selector(setAppearanceMode:) keyEquivalent:@""];
     light.tag = 1;
     [NSApp sendAction:light.action to:d from:light];
     CHECK([d->_win.effectiveAppearance.name isEqual:NSAppearanceNameAqua], "浅色");
+    CHECK(layerShows(d->_sidebar, NSColor.windowBackgroundColor), "and back to light");
+    CHECK(layerShows(d->_welcome, NSColor.textBackgroundColor), "the welcome page too");
     NSMenuItem *system = [[NSMenuItem alloc] initWithTitle:@"跟随系统" action:@selector(setAppearanceMode:) keyEquivalent:@""];
     system.tag = 0;
     [NSApp sendAction:system.action to:d from:system];

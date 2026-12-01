@@ -156,10 +156,10 @@ static NSString *sizeString(off_t n) {
 @implementation CCFullScreenView
 - (BOOL)isFlipped { return YES; }
 - (BOOL)isOpaque { return YES; }
-- (void)drawRect:(NSRect)dirty {
-    [NSColor.textBackgroundColor setFill];
-    NSRectFill(NSIntersectionRect(dirty, self.bounds));
-}
+// A plain fill, as the layer's colour rather than drawn: a view that draws keeps a bitmap of its
+// whole size (several MB for a column on a Retina display); a layer colour costs nothing.
+- (BOOL)wantsUpdateLayer { return YES; }
+- (void)updateLayer { self.layer.backgroundColor = NSColor.textBackgroundColor.CGColor; }
 - (void)mouseDown:(NSEvent *)event { }
 - (void)resizeSubviewsWithOldSize:(NSSize)old {
     for (NSView *v in self.subviews) v.frame = self.bounds;

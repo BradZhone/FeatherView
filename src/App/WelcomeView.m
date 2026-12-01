@@ -10,6 +10,7 @@
 - (instancetype)initWithFrame:(NSRect)f {
     if (!(self = [super initWithFrame:f])) return nil;
     FTClipToBounds(self);
+    self.wantsLayer = YES;
     _stack = [NSStackView new];
     _stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     _stack.alignment = NSLayoutAttributeLeading;
@@ -28,7 +29,10 @@
 }
 
 - (BOOL)isFlipped { return YES; }
-- (void)drawRect:(NSRect)r { [NSColor.textBackgroundColor setFill]; NSRectFill(NSIntersectionRect(r, self.bounds)); }
+// A plain fill, as the layer's colour rather than drawn: a view that draws keeps a bitmap of its
+// whole size (several MB for a column on a Retina display); a layer colour costs nothing.
+- (BOOL)wantsUpdateLayer { return YES; }
+- (void)updateLayer { self.layer.backgroundColor = NSColor.textBackgroundColor.CGColor; }
 
 static NSTextField *label(NSString *s, NSFont *f, NSColor *c) {
     NSTextField *l = [NSTextField labelWithString:s];
