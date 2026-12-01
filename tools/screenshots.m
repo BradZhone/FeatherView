@@ -9,6 +9,7 @@
 #import "ContentController.h"
 #import "FloatPanel.h"
 #import "MarkupView.h"
+#import "TextEditorView.h"
 #import "TSession.h"
 #import "Settings.h"
 #import "Localization.h"
@@ -149,16 +150,20 @@ static NSString *makeNotes(NSString *home) {
 }
 // The window exactly as the window server composites it (cacheDisplayInRect: skips AppKit's own
 // drawing, such as split dividers). Scaled to at most 1600 px wide to keep the PNGs small.
-static BOOL capture(NSWindow *w, NSString *path) {
+static NSBitmapImageRep *snap(NSWindow *w) {
     [w.contentView layoutSubtreeIfNeeded];
     [w display];
     spin(0.3);
     CGImageRef img = CGWindowListCreateImage(CGRectNull, kCGWindowListOptionIncludingWindow,
                                              (CGWindowID)w.windowNumber, kCGWindowImageBoundsIgnoreFraming);
-    if (!img) { fprintf(stderr, "no image for %s: grant Screen Recording to this terminal\n", path.UTF8String); return NO; }
+    if (!img) { fprintf(stderr, "no window image: grant Screen Recording to this terminal\n"); return nil; }
     size_t W = CGImageGetWidth(img), H = CGImageGetHeight(img);
-    // One scale for every shot (8 px per 7 pt), so the panel's text matches the main window's.
-    double k = (8.0 / 7.0) / (W / w.frame.size.width);
+    // A window on a 1x display is captured at 1x, and scaling it up blurs the text.
+    if (W / w.frame.size.width < 1.5) fprintf(stderr, "note: \"%s\" captured at 1x (a non-Retina display)\n", w.title.UTF8String);
+    // One scale for every shot, so the panel's text matches the main window's: 8 px per 7 pt from a
+    // Retina capture, or the capture as it is from a 1x display (scaling that up would only blur it).
+    double scale = W / w.frame.size.width;
+    double k = scale >= 1.5 ? (8.0 / 7.0) / scale : 1;
     size_t w2 = (size_t)round(W * k), h2 = (size_t)round(H * k);
     NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:(NSInteger)w2 pixelsHigh:(NSInteger)h2
         bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSCalibratedRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
@@ -169,10 +174,124 @@ static BOOL capture(NSWindow *w, NSString *path) {
     CGContextDrawImage(gc.CGContext, CGRectMake(0, 0, w2, h2), img);
     [NSGraphicsContext restoreGraphicsState];
     CGImageRelease(img);
+    return rep;
+}
+
+static BOOL save(NSBitmapImageRep *rep, NSString *path) {
+    if (!rep) return NO;
     [NSFileManager.defaultManager createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
     BOOL ok = [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:path atomically:YES];
-    printf("%s %zux%zu (captured at %.0fx)\n", path.UTF8String, w2, h2, W / w.frame.size.width);
+    printf("%s %ldx%ld\n", path.UTF8String, (long)rep.pixelsWide, (long)rep.pixelsHigh);
     return ok;
+}
+
+static NSBitmapImageRep *capture(NSWindow *w, NSString *path) {
+    NSBitmapImageRep *rep = snap(w);
+    return save(rep, path) ? rep : nil;
+}
+
+// Draws into a fresh RGBA canvas of the given pixel size (origin bottom-left).
+static NSBitmapImageRep *canvas(NSInteger W, NSInteger H, void (^draw)(void)) {
+    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:W pixelsHigh:H
+        bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSCalibratedRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext *gc = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
+    gc.imageInterpolation = NSImageInterpolationHigh;
+    [NSGraphicsContext setCurrentContext:gc];
+    draw();
+    [NSGraphicsContext restoreGraphicsState];
+    return rep;
+}
+
+static void drawRep(NSBitmapImageRep *rep, NSRect r, CGFloat shadowBlur) {
+    [NSGraphicsContext saveGraphicsState];
+    if (shadowBlur > 0) {
+        NSShadow *s = [NSShadow new];
+        s.shadowBlurRadius = shadowBlur;
+        s.shadowOffset = NSMakeSize(0, -shadowBlur / 3);
+        s.shadowColor = [NSColor colorWithWhite:0 alpha:0.35];
+        [s set];
+    }
+    [rep drawInRect:r fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:NO hints:nil];
+    [NSGraphicsContext restoreGraphicsState];
+}
+
+// The keystroke being pressed, as a keycap at the bottom of the frame.
+static void drawKeycap(NSString *keys, NSInteger W) {
+    NSDictionary *a = @{NSFontAttributeName: [NSFont systemFontOfSize:40 weight:NSFontWeightSemibold],
+                        NSForegroundColorAttributeName: NSColor.whiteColor};
+    NSSize s = [keys sizeWithAttributes:a];
+    NSRect box = NSMakeRect(floor((W - s.width - 56) / 2), 40, s.width + 56, s.height + 24);
+    [[NSColor colorWithWhite:0.08 alpha:0.82] setFill];
+    [[NSBezierPath bezierPathWithRoundedRect:box xRadius:18 yRadius:18] fill];
+    [keys drawAtPoint:NSMakePoint(NSMinX(box) + 28, NSMinY(box) + 12) withAttributes:a];
+}
+
+// One frame of the floating-workspace demo: the main window as "your work", the panel floating over
+// it, and the key being pressed. Everything is drawn at the backdrop's scale, then reduced.
+static NSBitmapImageRep *demoFrame(NSBitmapImageRep *backdrop, NSBitmapImageRep *panel, NSString *keys) {
+    NSInteger W = backdrop.pixelsWide, H = backdrop.pixelsHigh;
+    NSBitmapImageRep *full = canvas(W, H, ^{
+        drawRep(backdrop, NSMakeRect(0, 0, W, H), 0);
+        [[NSColor colorWithWhite:0 alpha:panel ? 0.18 : 0] setFill];
+        NSRectFillUsingOperation(NSMakeRect(0, 0, W, H), NSCompositingOperationSourceOver);
+        if (panel) drawRep(panel, NSMakeRect(W - panel.pixelsWide - 70, floor((H - panel.pixelsHigh) / 2) - 20,
+                                             panel.pixelsWide, panel.pixelsHigh), 36);
+        if (keys) drawKeycap(keys, W);
+    });
+    NSInteger w2 = 1100, h2 = (NSInteger)round(H * 1100.0 / W);
+    return canvas(w2, h2, ^{ drawRep(full, NSMakeRect(0, 0, w2, h2), 0); });
+}
+
+static BOOL writeGIF(NSArray<NSBitmapImageRep *> *frames, NSArray<NSNumber *> *delays, NSString *path) {
+    CGImageDestinationRef d = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path],
+                                                              CFSTR("com.compuserve.gif"), frames.count, NULL);
+    if (!d) return NO;
+    CGImageDestinationSetProperties(d, (__bridge CFDictionaryRef)@{(id)kCGImagePropertyGIFDictionary:
+                                                                       @{(id)kCGImagePropertyGIFLoopCount: @0}});
+    for (NSUInteger i = 0; i < frames.count; i++)
+        CGImageDestinationAddImage(d, frames[i].CGImage, (__bridge CFDictionaryRef)@{(id)kCGImagePropertyGIFDictionary:
+                                                                                         @{(id)kCGImagePropertyGIFDelayTime: delays[i]}});
+    BOOL ok = CGImageDestinationFinalize(d);
+    CFRelease(d);
+    NSDictionary *attrs = [NSFileManager.defaultManager attributesOfItemAtPath:path error:nil];
+    printf("%s %lu frames, %.1f MB\n", path.UTF8String, (unsigned long)frames.count, [attrs fileSize] / 1048576.0);
+    return ok;
+}
+
+static id findIn(NSView *root, Class cls) {
+    NSMutableArray<NSView *> *stack = [NSMutableArray arrayWithObject:root];
+    while (stack.count) {
+        NSView *v = stack.firstObject;
+        [stack removeObjectAtIndex:0];
+        if ([v isKindOfClass:cls] && !v.hiddenOrHasHiddenAncestor) return v;
+        [stack addObjectsFromArray:v.subviews];
+    }
+    return nil;
+}
+
+// GitHub's social preview, 1280 × 640: the icon, the name, what it is, and two of the screenshots.
+static NSBitmapImageRep *socialCard(NSBitmapImageRep *window, NSBitmapImageRep *panel) {
+    return canvas(1280, 640, ^{
+        NSGradient *g = [[NSGradient alloc] initWithStartingColor:[NSColor colorWithSRGBRed:0.04 green:0.06 blue:0.13 alpha:1]
+                                                      endingColor:[NSColor colorWithSRGBRed:0.10 green:0.14 blue:0.27 alpha:1]];
+        [g drawInRect:NSMakeRect(0, 0, 1280, 640) angle:35];
+        drawRep(window, NSMakeRect(600, 70, 900, 900.0 * window.pixelsHigh / window.pixelsWide), 30);
+        drawRep(panel, NSMakeRect(860, 40, 330, 330.0 * panel.pixelsHigh / panel.pixelsWide), 30);
+        NSImage *icon = [[NSImage alloc] initWithContentsOfFile:@"docs/images/icon.png"];
+        [icon drawInRect:NSMakeRect(64, 430, 128, 128)];
+        NSDictionary *title = @{NSFontAttributeName: [NSFont systemFontOfSize:64 weight:NSFontWeightBold],
+                                NSForegroundColorAttributeName: NSColor.whiteColor};
+        [@"FeatherView" drawAtPoint:NSMakePoint(64, 330) withAttributes:title];
+        NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new];
+        ps.lineSpacing = 6;
+        NSDictionary *body = @{NSFontAttributeName: [NSFont systemFontOfSize:27 weight:NSFontWeightRegular],
+                               NSForegroundColorAttributeName: [NSColor colorWithWhite:0.86 alpha:1], NSParagraphStyleAttributeName: ps};
+        [@"A 4 MB native macOS workspace\nfor reading and quick edits." drawInRect:NSMakeRect(64, 220, 520, 90) withAttributes:body];
+        NSDictionary *small = @{NSFontAttributeName: [NSFont systemFontOfSize:20 weight:NSFontWeightMedium],
+                                NSForegroundColorAttributeName: [NSColor colorWithSRGBRed:0.55 green:0.72 blue:1 alpha:1], NSParagraphStyleAttributeName: ps};
+        [@"Markdown · HTML · CSV · JSON · PDF\nSQLite · Terminal · Floating notes\n~22 MB of memory · no dependencies" drawInRect:NSMakeRect(64, 70, 520, 120) withAttributes:small];
+    });
 }
 
 int main(int argc, const char **argv) {
@@ -191,8 +310,20 @@ int main(int argc, const char **argv) {
                                 @"lastRoot": project, @"appearance": @1, @"floatShortcut": @""} forName:NSArgumentDomain];
         if (zh) FTSetLocalizationFolder(@"Resources/zh-Hans.lproj");
         [NSApplication sharedApplication];
-        [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+        // Never activated and no Dock icon: the windows are ordered in on their display without taking
+        // the keyboard from whatever the user is doing. A window doesn't need to be key to be captured.
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
         [AppDelegate applyAppearance:1];
+        // FEATHER_SHOTS_SCREEN picks the display by (part of) its name, e.g. "DELL"; default: the main one.
+        NSScreen *screen = NSScreen.mainScreen;
+        const char *want = getenv("FEATHER_SHOTS_SCREEN");
+        if (want && *want) {
+            screen = nil;
+            for (NSScreen *s in NSScreen.screens) if ([s.localizedName localizedCaseInsensitiveContainsString:@(want)]) screen = s;
+            if (!screen) { fprintf(stderr, "no display named like \"%s\"\n", want); return 2; }
+        }
+        NSRect vf = screen.visibleFrame;
+        printf("display: %s (%.0fx)\n", screen.localizedName.UTF8String, screen.backingScaleFactor);
         AppDelegate *app = [AppDelegate new];
         int rc = 0;
         @try {
@@ -203,16 +334,16 @@ int main(int argc, const char **argv) {
             cc.autoSaveMode = AutoSaveOff;
             [app openRoot:project];
             NSApp.delegate = (id<NSApplicationDelegate>)app;
-            [app->_win setFrame:NSMakeRect(80, 80, 1400, 860) display:YES];
-            [app->_win makeKeyAndOrderFront:nil];
-            [NSApp activateIgnoringOtherApps:YES];
+            [app->_win setFrame:NSMakeRect(NSMinX(vf) + 40, NSMinY(vf) + MAX(0, floor((vf.size.height - 860) / 2)), 1400, 860) display:YES];
+            [app->_win orderFrontRegardless];
             spin(0.5);
             NSString *(^at)(NSString *) = ^NSString *(NSString *rel) { return [project stringByAppendingPathComponent:rel]; };
 
             [cc openPath:at(@"README.md") preview:NO focus:YES layout:MarkupSplit];
             [app openFile:at(@"README.md")];
             spin(1.0);
-            if (!capture(app->_win, [out stringByAppendingPathComponent:@"markdown.png"])) rc = 1;
+            NSBitmapImageRep *markdownShot = capture(app->_win, [out stringByAppendingPathComponent:@"markdown.png"]);
+            if (!markdownShot) rc = 1;
 
             [cc openPath:at(@"data/sales.csv") preview:NO focus:YES layout:MarkupPreview];
             spin(1.0);
@@ -235,7 +366,8 @@ int main(int argc, const char **argv) {
             spin(2.0);
             [t writeString:@"./scripts/check.sh\n"];
             spin(2.0);
-            if (!capture(app->_win, [out stringByAppendingPathComponent:@"split.png"])) rc = 1;
+            NSBitmapImageRep *splitShot = capture(app->_win, [out stringByAppendingPathComponent:@"split.png"]);
+            if (!splitShot) rc = 1;
 
             // The floating workspace, on its own folder of notes.
             FloatPanel *fp = [[FloatPanel alloc] initWithFrameName:@"FeatherShotsFloat"];
@@ -244,10 +376,55 @@ int main(int argc, const char **argv) {
             fp.showsPreview = YES;
             [fp openFile:[notes stringByAppendingPathComponent:T(@"Ideas.md", @"想法.md")]];
             [fp openFile:[notes stringByAppendingPathComponent:T(@"Today.md", @"今天.md")]];
-            [fp.panel setFrame:NSMakeRect(300, 120, 640, 620) display:YES];
-            [fp show];
+            [fp.panel setFrame:NSMakeRect(NSMinX(vf) + 300, NSMinY(vf) + 120, 640, 620) display:YES];
+            [fp.panel orderFrontRegardless];       // not -show, which activates the app to take the keyboard
             spin(1.2);
-            if (!capture(fp.panel, [out stringByAppendingPathComponent:@"float.png"])) rc = 1;
+            NSBitmapImageRep *floatShot = capture(fp.panel, [out stringByAppendingPathComponent:@"float.png"]);
+            if (!floatShot) rc = 1;
+
+            // The demo GIF: summon the panel over your work, tick a task in the preview, add one in
+            // the source (Enter carries the box), back to the preview, dismiss. Only real states are
+            // captured; the keycap is drawn on to show what was pressed.
+            if (splitShot && floatShot) {
+                NSMutableArray<NSBitmapImageRep *> *frames = [NSMutableArray array];
+                NSMutableArray<NSNumber *> *delays = [NSMutableArray array];
+                void (^add)(NSBitmapImageRep *, NSString *, double) = ^(NSBitmapImageRep *p, NSString *keys, double s) {
+                    [frames addObject:demoFrame(splitShot, p, keys)];
+                    [delays addObject:@(s)];
+                };
+                add(nil, nil, 1.2);
+                add(nil, @"⇧⌘E", 0.7);
+                add(floatShot, nil, 1.6);
+                MarkupContainer *mc = findIn(fp.panel.contentView, MarkupContainer.class);
+                [mc followHref:@"x-feather-task:6"];                 // "Draft the async notifications design"
+                spin(0.4);
+                add(snap(fp.panel), nil, 1.4);
+                fp.showsPreview = NO;
+                spin(0.4);
+                TextEditorView *ed = findIn(fp.panel.contentView, TextEditorView.class);
+                [fp.panel makeFirstResponder:ed];
+                [ed gotoLine:8];
+                [ed moveToEndOfLine:nil];
+                spin(0.2);
+                add(snap(fp.panel), @"⇧⌘V", 1.0);
+                [ed insertNewline:nil];
+                spin(0.2);
+                add(snap(fp.panel), @"↩", 0.9);
+                NSString *typed = T(@"Ship 1.0", @"发布 1.0");
+                for (NSUInteger i = 0; i < typed.length; i += 3) {
+                    [(id<NSTextInputClient>)ed insertText:[typed substringWithRange:NSMakeRange(i, MIN(3, typed.length - i))] replacementRange:NSMakeRange(NSNotFound, 0)];
+                    spin(0.1);
+                    add(snap(fp.panel), nil, 0.25);
+                }
+                delays[delays.count - 1] = @0.8;
+                fp.showsPreview = YES;
+                spin(0.6);
+                add(snap(fp.panel), @"⇧⌘V", 1.8);
+                add(nil, @"⇧⌘E", 0.7);
+                if (!writeGIF(frames, delays, [out stringByAppendingPathComponent:@"float-demo.gif"])) rc = 1;
+            }
+            if (!zh && markdownShot && floatShot &&
+                !save(socialCard(markdownShot, floatShot), [out.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"social.png"])) rc = 1;
             [fp hide];
             [fp.panel orderOut:nil];
         } @catch (NSException *e) {

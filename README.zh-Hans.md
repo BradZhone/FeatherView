@@ -54,7 +54,7 @@ FeatherView 不是 IDE。它有意不提供语言服务器、调试器、Git 集
 
 ### 浮窗工作区，一键唤出
 
-<img src="docs/images/zh-Hans/float.png" width="420" align="right" alt="浮窗工作区：笔记文件夹，面板中渲染出待办清单">
+<p align="center"><img src="docs/images/zh-Hans/float-demo.gif" width="900" alt="在工作中按 ⇧⌘E 唤出浮窗工作区，在预览中勾选任务，在源码中回车自动带出任务框并新增一项，然后隐藏面板"></p>
 
 在任何应用中按 **⇧⌘E**，即可唤出一个置顶的小面板，它有自己的文件夹、文件树和标签页；再按一次（或按 Esc）即可隐藏，焦点回到原来的位置。
 
@@ -62,8 +62,6 @@ FeatherView 不是 IDE。它有意不提供语言服务器、调试器、Git 集
 - 与主窗口一样可编辑：自动保存、⌘N 新建草稿（仅在选择位置后才保存）、在文件树中新建 / 重命名 / 移到废纸篓。
 - 每个文件可在源码与渲染视图之间切换，预览中可直接勾选任务框。
 - 可选择在点击其他位置时自动隐藏；快捷键可在设置中修改。
-
-<br clear="right">
 
 ### 编辑器分栏与真正的终端
 
@@ -104,6 +102,14 @@ FeatherView 不是 IDE。它有意不提供语言服务器、调试器、Git 集
 | 界面语言 | 英文与简体中文，根据系统语言自动选择 |
 
 ## 安装
+
+### Homebrew
+
+```bash
+brew tap bradzhone/tap
+brew trust bradzhone/tap        # Homebrew 7 及以上版本，加载第三方 tap 前需确认一次
+brew install --cask featherview
+```
 
 ### 下载安装
 

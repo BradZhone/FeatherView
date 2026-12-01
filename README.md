@@ -54,7 +54,7 @@ Measured on the same workspace with the same files; median of three runs. Memory
 
 ### A floating workspace, one shortcut away
 
-<img src="docs/images/en/float.png" width="420" align="right" alt="The floating workspace: a notes folder with a checklist rendered in the panel">
+<p align="center"><img src="docs/images/en/float-demo.gif" width="900" alt="Press Shift-Command-E over your work: the floating workspace appears, a task is ticked in the preview, a new one is added in the source with Enter carrying the box, and the panel is dismissed"></p>
 
 Press **⇧⌘E** from any app and a small always-on-top panel appears with its own folder, file tree and tabs; press it again (or Esc) and it is gone, with focus back where you were.
 
@@ -62,8 +62,6 @@ Press **⇧⌘E** from any app and a small always-on-top panel appears with its 
 - Edit like the main window — auto-save, ⌘N drafts saved only when you choose, new / rename / trash in its tree.
 - Source or rendered view per file; task boxes can be ticked right in the preview.
 - Optionally hides as soon as you click elsewhere. The shortcut is configurable in Settings.
-
-<br clear="right">
 
 ### Editor columns and a real terminal
 
@@ -104,6 +102,14 @@ Up to three editor columns and three terminal columns, each with its own tabs. D
 | Languages | English and Simplified Chinese, chosen from the system language |
 
 ## Installation
+
+### Homebrew
+
+```bash
+brew tap bradzhone/tap
+brew trust bradzhone/tap        # Homebrew 7 and later ask once before loading a third-party tap
+brew install --cask featherview
+```
 
 ### Download
 
