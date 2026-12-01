@@ -303,17 +303,19 @@ int main(int argc, const char **argv) {
         if (!h || !*h || !getenv("FEATHERVIEW_TERMINAL_PIDS_DIR")) { fprintf(stderr, "run through `make screenshots`\n"); return 2; }
         NSString *home = @(h);
         NSString *project = makeProject(home), *notes = makeNotes(home);
+        // FEATHER_SHOTS_APPEARANCE=2 renders dark (for checking); the README images are light.
+        NSInteger appearance = getenv("FEATHER_SHOTS_APPEARANCE") ? atoi(getenv("FEATHER_SHOTS_APPEARANCE")) : 1;
         NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
         NSString *domain = NSProcessInfo.processInfo.processName;    // no bundle id: its own, outside CFFIXED_USER_HOME
         [ud removePersistentDomainForName:domain];
         [ud setVolatileDomain:@{@"AppleLanguages": @[lang], @"autoSaveMode": @0, @"sessions": @{}, @"recentRoots": @[],
-                                @"lastRoot": project, @"appearance": @1, @"floatShortcut": @""} forName:NSArgumentDomain];
+                                @"lastRoot": project, @"appearance": @(appearance), @"floatShortcut": @""} forName:NSArgumentDomain];
         if (zh) FTSetLocalizationFolder(@"Resources/zh-Hans.lproj");
         [NSApplication sharedApplication];
         // Never activated and no Dock icon: the windows are ordered in on their display without taking
         // the keyboard from whatever the user is doing. A window doesn't need to be key to be captured.
         [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
-        [AppDelegate applyAppearance:1];
+        [AppDelegate applyAppearance:appearance];
         // FEATHER_SHOTS_SCREEN picks the display by (part of) its name, e.g. "DELL"; default: the main one.
         NSScreen *screen = NSScreen.mainScreen;
         const char *want = getenv("FEATHER_SHOTS_SCREEN");
