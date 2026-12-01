@@ -30,7 +30,7 @@ Markdown、HTML、CSV、JSON、图片、PDF、数据库、终端与浮窗笔记�
 
 FeatherView 在一个原生窗口中完成这些工作：
 
-- **轻量**：内存占用约 20–70 MB，通用二进制安装包约 4 MB，大约是 Electron 编辑器的十分之一。基于 AppKit、使用 Objective-C 编写，无第三方依赖。
+- **轻量**：内存占用约 25–70 MB，通用二进制安装包约 4 MB，大约是 Electron 编辑器的十分之一。基于 AppKit、使用 Objective-C 编写，无第三方依赖。
 - **每种文件都以最合适的形式呈现**：渲染后的页面、可排序的表格、可折叠的树、图片或 PDF；需要修改时，一个快捷键即可切换到源码。
 - **随叫随到**：全局快捷键可在任何应用之上唤出浮窗工作区，用来放随手的笔记和待办清单。
 
@@ -42,13 +42,13 @@ FeatherView 不是 IDE。它有意不提供语言服务器、调试器、Git 集
 
 | 场景 | FeatherView | VS Code | Zed | Chrome |
 |---|---:|---:|---:|---:|
-| 仅打开工作区 | **22 MB** | 535 MB | 109 MB | — |
-| 打开源码、Markdown、JSON 和 2 万行 CSV | **67 MB** | 706 MB | 121 MB | — |
-| 打开 50 MB 日志 | **41 MB** | 716 MB | 255 MB | — |
-| 查看 AI 生成的 HTML 报告 | **92 MB** | — | — | 194 MB |
-| 应用体积 | **4 MB** | 659 MB | 176 MB | 1.4 GB |
+| 仅打开工作区 | **25 MB** | 536 MB | 133 MB | — |
+| 打开源码、Markdown、JSON 和 2 万行 CSV | **70 MB** | 697 MB | 149 MB | — |
+| 打开 50 MB 日志 | **49 MB** | 723 MB | 266 MB | — |
+| 查看 AI 生成的 HTML 报告 | **98 MB** | — | — | 201 MB |
+| 应用体积 | **4 MB** | 659 MB | 176 MB | 1.5 GB |
 
-<sub>测试环境：Apple M4，16 GB，macOS 15.5。FeatherView 0.15.0；VS Code 1.107.1 与 Zed 1.26.2 使用全新配置、未安装扩展；Chrome 157。该对比反映的是“查看与简单编辑”场景下的资源开销，VS Code 与 Zed 提供的功能远多于 FeatherView。</sub>
+<sub>测试环境：Apple M4，16 GB，macOS 15.5。FeatherView 1.0.1；VS Code 1.107.1 与 Zed 1.27.0 使用全新配置、未安装扩展；Chrome 158。该对比反映的是“查看与简单编辑”场景下的资源开销，VS Code 与 Zed 提供的功能远多于 FeatherView。</sub>
 
 ## 亮点
 
@@ -117,9 +117,9 @@ brew install --cask featherview
 
 本应用使用 ad-hoc 签名，未经 Apple 公证，首次启动时会被 Gatekeeper 拦截。可通过以下任一方式放行：
 
-- 在访达中按住 Control 键点按 FeatherView，选择“打开”，再次点按“打开”。
-- 打开“系统设置 → 隐私与安全性”，点按“仍要打开”。
-- 在终端中执行 `xattr -dr com.apple.quarantine /Applications/FeatherView.app`。
+- 先尝试打开一次 FeatherView，然后打开“系统设置 → 隐私与安全性”，点按“仍要打开”。
+- 或在终端中执行 `xattr -dr com.apple.quarantine /Applications/FeatherView.app`。
+- 在 macOS 14 及更早版本中，也可以在访达中按住 Control 键点按 FeatherView 并选择“打开”；macOS 15 已取消这一方式。
 
 ### 从源码构建
 

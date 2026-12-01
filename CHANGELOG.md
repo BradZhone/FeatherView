@@ -4,6 +4,13 @@
 
 All notable changes to FeatherView are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Before 1.0, minor versions may contain incompatible changes.
 
+## [1.0.1] — 2026-12-02
+
+### Changed
+
+- Lower memory use: about 25 MB with a workspace open and no files (down from about 32 MB in 1.0.0), and 6–9 MB less with files open. The floating workspace is now built the first time it is shown; until then only its global shortcut is registered. Views that only fill a background no longer keep a full-size drawing buffer.
+- The installation notes describe how to open an unsigned build on macOS 15, where right-click → Open no longer bypasses Gatekeeper.
+
 ## [1.0.0] — 2026-11-30
 
 The first stable release: a floating workspace for notes and checklists beside any app, editor and terminal columns, and a more capable Markdown editor and preview.
@@ -203,6 +210,7 @@ First packaged release. The project was renamed **FeatherView**.
 - Multi-selection and batch operations in the file tree; SVG and TypeScript detection; new icon and colour scheme.
 - Native Markdown rendering, HTML preview, image, PDF and hex viewers, minimap, auto-save, session restore.
 
+[1.0.1]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.1
 [1.0.0]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.0
 [0.21.0]: https://github.com/BradZhone/FeatherView/releases/tag/v0.21.0
 [0.20.0]: https://github.com/BradZhone/FeatherView/releases/tag/v0.20.0
