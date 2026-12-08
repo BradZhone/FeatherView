@@ -34,6 +34,12 @@ typedef NS_ENUM(NSInteger, AutoSaveMode) {
 // file, so the item only appears when it can; openInFloat hands it over and brings the panel up.
 @property (nonatomic, copy) BOOL (^canOpenInFloat)(NSString *path);
 @property (nonatomic, copy) void (^openInFloat)(NSString *path);
+// Tab menu items that need the workspace: "Reveal in File Tree" (absent without a handler) and
+// "Copy Relative Path" (absent when the answer is nil, i.e. the file is outside the workspace).
+@property (nonatomic, copy) void (^onRevealInTree)(NSString *path);
+@property (nonatomic, copy) NSString *(^relativePathFor)(NSString *path);
+// A tab followed its file to a new path after it was renamed or moved outside the app.
+@property (nonatomic, copy) void (^onFollowedMove)(NSString *newPath);
 
 // preview: reuse the single preview tab (single click). focus: move keyboard focus to the viewer.
 - (void)openPath:(NSString *)path preview:(BOOL)preview focus:(BOOL)focus;

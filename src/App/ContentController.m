@@ -39,6 +39,7 @@ static const NSUInteger kMaxPanes = 3;                     // editor columns and
 @property (nonatomic, copy) NSString *status, *saveError;
 @property (nonatomic) struct timespec mtime;
 @property (nonatomic) off_t size;
+@property (nonatomic, strong) NSURL *fileRef;        // the file itself (by id), to follow a rename made elsewhere
 @property (nonatomic) NSUInteger restoreLine, lastEdit;
 @property (nonatomic, strong) NSTimer *saveTimer;
 @property (nonatomic) BOOL untitled;                  // path is a backup file, title is "Êú™ÂëΩÂêç-N"
@@ -882,6 +883,7 @@ static BOOL docDirty(Doc *d) { return d.untitled ? untitledHasText(d) : d.savabl
     d.missing = !statPath(d.path, &mt, &sz);
     if (d.missing) { d.viewer = [self placeholder:FTL(@"The file no longer exists")]; d.status = FTL(@"Deleted"); return; }
     d.mtime = mt; d.size = sz; d.changedOnDisk = NO;
+    d.fileRef = [NSURL fileURLWithPath:d.path].fileReferenceURL;
     ViewerKind k = d.mode == ViewerAuto ? FKGuessKind(d.path) : d.mode;
     switch (k) {
         case ViewerTree:      [self loadPlistTree:d]; break;
@@ -1428,15 +1430,16 @@ static const CGFloat kZoomScrollStep = 18;        // trackpad points per step, ‚
 #pragma mark Tabs
 
 - (void)reloadTabs {
-    NSCountedSet *names = [NSCountedSet set];
-    for (Doc *d in _docs) [names addObject:docName(d)];
+    NSMutableArray *paths = [NSMutableArray array];
+    for (Doc *d in _docs) if (!d.untitled && !d.terminal && d.path) [paths addObject:d.path];
+    NSDictionary<NSString *, NSString *> *folders = FODistinguishingFolders(paths);
     for (NSUInteger p = 0; p < _panes.count; p++) {
         NSArray<Doc *> *docs = [self docsInPane:(NSInteger)p];
         NSMutableArray *items = [NSMutableArray arrayWithCapacity:docs.count];
         for (Doc *d in docs) {
             TabItem *t = [TabItem new];
             t.title = docName(d);
-            if (!d.untitled && [names countForObject:t.title] > 1) t.subtitle = d.path.stringByDeletingLastPathComponent.lastPathComponent;
+            if (!d.untitled && !d.terminal && d.path) t.subtitle = folders[d.path];
             t.dirty = docDirty(d);
             t.preview = d.preview;
             t.missing = d.missing;
@@ -1624,6 +1627,8 @@ static const CGFloat kZoomScrollStep = 18;        // trackpad points per step, ‚
     TerminalView *view = [_terminalViews objectForKey:t];
     if (!view) {
         view = [[TerminalView alloc] initWithSession:t];
+        __weak ContentController *weakSelf = self;
+        view.onOpenPath = ^(NSString *path, NSUInteger line, NSUInteger column) { [weakSelf openFromTerminal:path line:line column:column]; };
         [_terminalViews setObject:view forKey:t];
     }
     return view;
@@ -1924,7 +1929,12 @@ static const CGFloat kZoomScrollStep = 18;        // trackpad points per step, ‚
         if (!d.viewer || d.untitled || d.terminal) continue;   // not loaded / ours / no file
         struct timespec mt; off_t sz;
         BOOL exists = statPath(d.path, &mt, &sz);
-        if (!exists) { if (!d.missing) { d.missing = YES; changed = YES; } continue; }
+        if (!exists) {
+            NSString *now = [self movedPathOf:d];
+            if (now) { [self pathMoved:d.path to:now]; if (_onFollowedMove) _onFollowedMove(now); changed = YES; continue; }
+            if (!d.missing) { d.missing = YES; changed = YES; }
+            continue;
+        }
         if (d.missing) { d.missing = NO; changed = YES; }
         if (mt.tv_sec == d.mtime.tv_sec && mt.tv_nsec == d.mtime.tv_nsec && sz == d.size) continue;
         if (docDirty(d)) {
@@ -1937,6 +1947,20 @@ static const CGFloat kZoomScrollStep = 18;        // trackpad points per step, ‚
     if (changed) [self reloadTabs];
 }
 
+// Where a tab's file went when it was renamed or moved by another app, a shell or Finder: the same
+// file (by its id) under a new path. Not when it went to the Trash ‚Äî that reads as deleted ‚Äî nor
+// when another file has since taken the old path (that one is simply shown).
+- (NSString *)movedPathOf:(Doc *)d {
+    NSString *now = d.fileRef.filePathURL.path.stringByStandardizingPath;
+    if (!now.length || [now isEqualToString:d.path.stringByStandardizingPath]) return nil;
+    if (![NSFileManager.defaultManager fileExistsAtPath:now]) return nil;
+    NSURLRelationship rel = NSURLRelationshipOther;
+    if ([NSFileManager.defaultManager getRelationship:&rel ofDirectory:NSTrashDirectory inDomain:0
+                                          toItemAtURL:[NSURL fileURLWithPath:now] error:nil] && rel == NSURLRelationshipContains) return nil;
+    if ([now rangeOfString:@"/.Trash/"].location != NSNotFound || [now rangeOfString:@"/.Trashes/"].location != NSNotFound) return nil;
+    return now;
+}
+
 - (BOOL)diskChanged:(Doc *)d {
     struct timespec mt; off_t sz;
     return !d.missing && statPath(d.path, &mt, &sz) && (mt.tv_sec != d.mtime.tv_sec || mt.tv_nsec != d.mtime.tv_nsec || sz != d.size);
@@ -1945,6 +1969,7 @@ static const CGFloat kZoomScrollStep = 18;        // trackpad points per step, ‚
 - (void)didSave:(Doc *)d {
     struct timespec mt; off_t sz;
     if (statPath(d.path, &mt, &sz)) { d.mtime = mt; d.size = sz; }
+    d.fileRef = [NSURL fileURLWithPath:d.path].fileReferenceURL;     // a save may have replaced the file
     d.missing = NO; d.changedOnDisk = NO; d.saveError = nil;
     [d.saveTimer invalidate];
     d.saveTimer = nil;
@@ -2275,6 +2300,26 @@ static NSString *suggestedName(TextEditorView *ed, NSString *fallback) {
     [d.editor selectLine:line column:col length:len];
 }
 
+// ‚åò-click on a path in a terminal: a file opens in a kept tab (at "file:12:5" when given), a
+// workspace folder is shown in the tree, any other folder in Finder.
+- (void)openFromTerminal:(NSString *)path line:(NSUInteger)line column:(NSUInteger)column {
+    BOOL dir = NO;
+    if (![NSFileManager.defaultManager fileExistsAtPath:path isDirectory:&dir]) return;
+    if (dir) {
+        if (_onRevealInTree && _relativePathFor && _relativePathFor(path)) _onRevealInTree(path);
+        else [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[[NSURL fileURLWithPath:path]]];
+        return;
+    }
+    if (line) {
+        [self openHit:path line:line column:MAX(column, (NSUInteger)1) length:0];
+        if (_active) _active.preview = NO;
+        [self reloadTabs];
+        if (_active.editor) [_active.editor.window makeFirstResponder:_active.editor];
+    } else {
+        [self openPath:path preview:NO focus:YES];
+    }
+}
+
 - (void)pathMoved:(NSString *)from to:(NSString *)to {
     BOOL any = NO;
     for (Doc *d in _docs) {
@@ -2434,8 +2479,12 @@ static NSString *suggestedName(TextEditorView *ed, NSString *fallback) {
     [m addItem:NSMenuItem.separatorItem];
     if (d.preview) add(FTL(@"Keep Open"), @selector(menuPin:));
     if (d.untitled) { add(FTL(@"Save‚Ä¶"), @selector(menuSave:)); return m; }
+    if (_onRevealInTree) add(FTL(@"Reveal in File Tree"), @selector(menuRevealInTree:));
     add(FTL(@"Show in Finder"), @selector(menuReveal:));
+    add(FTL(@"Open in Terminal"), @selector(menuOpenTerminal:));
+    [m addItem:NSMenuItem.separatorItem];
     add(FTL(@"Copy Path"), @selector(menuCopyPath:));
+    if (_relativePathFor && _relativePathFor(d.path)) add(FTL(@"Copy Relative Path"), @selector(menuCopyRelativePath:));
     // Only when the panel can show this file itself: moving a video or an archive into it would
     // just bounce straight back to the window the tab is already in.
     if (d.path && _canOpenInFloat && _canOpenInFloat(d.path)) {
@@ -2467,6 +2516,17 @@ static NSString *suggestedName(TextEditorView *ed, NSString *fallback) {
 - (void)menuCopyPath:(NSMenuItem *)s {
     [NSPasteboard.generalPasteboard clearContents];
     [NSPasteboard.generalPasteboard setString:[s.representedObject path] forType:NSPasteboardTypeString];
+}
+- (void)menuCopyRelativePath:(NSMenuItem *)s {
+    NSString *rel = _relativePathFor ? _relativePathFor([s.representedObject path]) : nil;
+    if (!rel) return;
+    [NSPasteboard.generalPasteboard clearContents];
+    [NSPasteboard.generalPasteboard setString:rel forType:NSPasteboardTypeString];
+}
+- (void)menuRevealInTree:(NSMenuItem *)s { if (_onRevealInTree) _onRevealInTree([s.representedObject path]); }
+// A shell in the file's folder, in the terminal panel, like "Open in Terminal" in the file tree.
+- (void)menuOpenTerminal:(NSMenuItem *)s {
+    [self openTerminalAt:[[s.representedObject path] stringByDeletingLastPathComponent] asTab:NO];
 }
 
 @end

@@ -39,14 +39,14 @@ static void themeColors(BOOL dark, uint32_t *out16, uint32_t *bg, uint32_t *fg) 
     NSString *_marked;                     // IME composition
     NSRange _markedSel;
     NSEventModifierFlags _keyModifiers;    // scoped to input-context command callbacks
-    NSRange _hoverLink;                    // UTF-16 range in the hovered row's text
-    NSUInteger _hoverRow;
-    NSString *_hoverText;
+    FTTerminalLink *_hoverLink;            // under the pointer while ⌘ is held, else nil
+    NSInteger _hoverLine;                  // its line (history first, then screen rows)
+    NSRange _hoverCols;                    // the cells it covers, for the underline
+    NSPoint _lastMouse;                    // to re-check when ⌘ goes down or up without a move
     NSTrackingArea *_tracking;
     BOOL _dragging;
     NSTimer *_autoscroll;
     NSPoint _dragPoint, _pressPoint;
-    NSDataDetector *_linkDetector;
 }
 - (void)applyFont;
 - (void)applyTheme;
@@ -55,7 +55,15 @@ static void themeColors(BOOL dark, uint32_t *out16, uint32_t *bg, uint32_t *fg) 
 - (void)write:(NSString *)s;
 - (void)selectionRange:(NSInteger *)aLine col:(NSInteger *)aCol endLine:(NSInteger *)bLine col2:(NSInteger *)bCol;
 @end
-@implementation TerminalView
+@implementation FTTerminalLink
+@end
+
+@implementation TerminalView {
+    void (^_onOpenPath)(NSString *, NSUInteger, NSUInteger);
+}
+
+- (void (^)(NSString *, NSUInteger, NSUInteger))onOpenPath { return _onOpenPath; }
+- (void)setOnOpenPath:(void (^)(NSString *, NSUInteger, NSUInteger))b { _onOpenPath = [b copy]; }
 
 + (CGFloat)defaultFontSize { return gFontSize; }
 + (void)setDefaultFontSize:(CGFloat)s { gFontSize = MIN(MAX(s, 8), 32); }
@@ -69,11 +77,11 @@ static void themeColors(BOOL dark, uint32_t *out16, uint32_t *bg, uint32_t *fg) 
     _wasAlt = session.screen.altScreen;
     _historyStart = session.screen.historyStart;
     _aLine = _aCol = _bLine = _bCol = -1;
-    _hoverLink = NSMakeRange(NSNotFound, 0);
-    _linkDetector = [[NSDataDetector alloc] initWithTypes:NSTextCheckingTypeLink error:nil];
+    _hoverLine = -1;
     __weak typeof(self) weakSelf = self;
     session.onChange = ^{ [weakSelf terminalChanged]; };
     session.onExit = ^{ weakSelf.needsDisplay = YES; };
+    [self registerForDraggedTypes:@[NSPasteboardTypeFileURL]];      // files from Finder or the tree type their paths
     [self applyFont];
     [self applyTheme];
     _anchorLine = _cellH ? self.scrollY / _cellH : 0;
@@ -351,6 +359,11 @@ static void themeColors(BOOL dark, uint32_t *out16, uint32_t *bg, uint32_t *fg) 
         }
         i = j;
     }
+    if (_hoverLink && (NSInteger)absolute == _hoverLine && _hoverCols.length) {
+        [NSColor.linkColor setFill];
+        NSRectFillUsingOperation(NSMakeRect(8 + _hoverCols.location * _cellW, top + _ascent + 3, _hoverCols.length * _cellW, 1),
+                                 NSCompositingOperationSourceOver);
+    }
     // the cursor over what it covers (block when focused, a thin outline otherwise)
     if (cursorRow && curC < MIN(s.cols, n)) {
         CGFloat x = 8 + curC * _cellW;
@@ -493,7 +506,11 @@ static void themeColors(BOOL dark, uint32_t *out16, uint32_t *bg, uint32_t *fg) 
 }
 
 - (BOOL)performKeyEquivalent:(NSEvent *)e {
-    if (e.type != NSEventTypeKeyDown || !self.window || self.window.firstResponder != self || ![self isTerminalKeyEvent:e]) return NO;
+    if (e.type != NSEventTypeKeyDown || !self.window || self.window.firstResponder != self) return NO;
+    // ⌘K clears, as in Terminal and iTerm. No menu item carries it: the editor has no ⌘K of its own.
+    NSEventModifierFlags m = e.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask & ~(NSEventModifierFlagCapsLock | NSEventModifierFlagFunction | NSEventModifierFlagNumericPad);
+    if (m == NSEventModifierFlagCommand && [e.charactersIgnoringModifiers.lowercaseString isEqualToString:@"k"]) { [self clear:nil]; return YES; }
+    if (![self isTerminalKeyEvent:e]) return NO;
     NSData *d = [self bytesForEvent:e];
     if (!d.length) return NO;
     [_session writeData:d];
@@ -666,6 +683,11 @@ static void themeColors(BOOL dark, uint32_t *out16, uint32_t *bg, uint32_t *fg) 
     [self.window makeFirstResponder:self];
     NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
     _pressPoint = p;
+    // ⌘-click opens what is under it, even in a program that takes the mouse (vim, less, htop).
+    if (e.clickCount == 1 && (e.modifierFlags & NSEventModifierFlagCommand)) {
+        FTTerminalLink *link = [self linkAtPoint:p];
+        if (link) { [self openLink:link]; _pressPoint = NSMakePoint(-1e6, -1e6); return; }
+    }
     if ([self appWantsMouse]) { [self sendMouse:e.clickCount == 2 ? 1 : 0 at:p release:NO event:e]; return; }
     _aLine = _bLine = [self lineAtPoint:p];
     _aCol = _bCol = [self colAtPoint:p];
@@ -746,11 +768,6 @@ static void themeColors(BOOL dark, uint32_t *out16, uint32_t *bg, uint32_t *fg) 
     NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
     if ([self appWantsMouse]) { [self sendMouse:0 at:p release:YES event:e]; return; }
     _dragging = NO;
-    if (fabs(p.x - _pressPoint.x) < 3 && fabs(p.y - _pressPoint.y) < 3 && _hoverLink.length && _hoverText &&
-        NSMaxRange(_hoverLink) <= _hoverText.length) {
-        NSURL *u = [NSURL URLWithString:[_hoverText substringWithRange:_hoverLink]];
-        if (u.host) [[NSWorkspace sharedWorkspace] openURL:u];
-    }
 }
 
 - (void)scrollWheel:(NSEvent *)e {
@@ -767,33 +784,168 @@ static void themeColors(BOOL dark, uint32_t *out16, uint32_t *bg, uint32_t *fg) 
 
 - (void)mouseMoved:(NSEvent *)e {
     NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
-    if ([self appWantsMouse] && _session.screen.mouseMode == TMouseAny) { [self sendMouse:32 at:p release:NO event:e]; return; }
-    NSInteger line = [self lineAtPoint:p];
-    NSUInteger history = self.visibleHistoryCount;
-    NSString *row = nil;
-    if (line >= (NSInteger)history && line - (NSInteger)history < (NSInteger)[_session.screen rows])
-        row = [_session.screen textOfRow:(NSUInteger)line - history];
-    NSRange found = NSMakeRange(NSNotFound, 0);
-    if (row.length && row.length < 20000) {
-        for (NSTextCheckingResult *m in [_linkDetector matchesInString:row options:0 range:NSMakeRange(0, row.length)]) {
-            if (NSLocationInRange([self colAtPoint:p], m.range)) { found = m.range; break; }
-        }
-    }
-    _hoverRow = found.location != NSNotFound ? (NSUInteger)line - history : 0;
-    _hoverText = row;
-    if (found.location != _hoverLink.location || found.length != _hoverLink.length) {
-        _hoverLink = found;
-        self.needsDisplay = YES;
-        [self.window invalidateCursorRectsForView:self];
-    }
+    _lastMouse = p;
+    [self updateHover:(e.modifierFlags & NSEventModifierFlagCommand) != 0];
+    if ([self appWantsMouse] && _session.screen.mouseMode == TMouseAny) [self sendMouse:32 at:p release:NO event:e];
+}
+
+// Links show (underline, pointing hand) only while ⌘ is held, as in Terminal and iTerm: a plain
+// click is for selecting text and never sends the reader off to a browser.
+- (void)flagsChanged:(NSEvent *)e {
+    [super flagsChanged:e];
+    NSPoint p = [self convertPoint:[self.window mouseLocationOutsideOfEventStream] fromView:nil];
+    if (!NSPointInRect(p, self.visibleRect)) return;
+    _lastMouse = p;
+    [self updateHover:(e.modifierFlags & NSEventModifierFlagCommand) != 0];
+}
+
+- (void)updateHover:(BOOL)command {
+    FTTerminalLink *link = command ? [self linkAtPoint:_lastMouse] : nil;
+    NSInteger line = link ? [self lineAtPoint:_lastMouse] : -1;
+    BOOL same = (link == nil && _hoverLink == nil) ||
+                (link && _hoverLink && line == _hoverLine && NSEqualRanges(link.range, _hoverLink.range));
+    if (same) return;
+    _hoverLink = link;
+    _hoverLine = line;
+    _hoverCols = link ? [self columnsOfRange:link.range line:line] : NSMakeRange(0, 0);
+    self.needsDisplay = YES;
+    [self.window invalidateCursorRectsForView:self];
 }
 
 - (void)mouseExited:(NSEvent *)e {
-    if (_hoverLink.length) { _hoverLink = NSMakeRange(NSNotFound, 0); self.needsDisplay = YES; }
+    if (_hoverLink) { _hoverLink = nil; _hoverLine = -1; self.needsDisplay = YES; [self.window invalidateCursorRectsForView:self]; }
 }
 
 - (void)resetCursorRects {
-    [self addCursorRect:self.bounds cursor:_hoverLink.length ? NSCursor.pointingHandCursor : NSCursor.IBeamCursor];
+    [self addCursorRect:self.bounds cursor:_hoverLink ? NSCursor.pointingHandCursor : NSCursor.IBeamCursor];
+}
+
+#pragma mark Links
+
+// One line's text, and for each UTF-16 unit the cell it came from (wide characters take two cells,
+// characters outside the BMP two units), so a match maps back to columns exactly.
+- (NSString *)textOfLine:(NSInteger)line columns:(NSMutableData *)cols {
+    TScreen *s = _session.screen;
+    NSUInteger history = self.visibleHistoryCount;
+    NSUInteger n;
+    if (line < 0) return @"";
+    if ((NSUInteger)line < history) n = [s historyLength:(NSUInteger)line];
+    else if ((NSUInteger)line - history < s.rows) n = s.cols;
+    else return @"";
+    NSMutableString *t = [NSMutableString string];
+    for (NSUInteger c = 0; c < n && c < 4096; c++) {
+        TCell cell = [self absCell:line col:(NSInteger)c];
+        if (cell.attrs & TFCont) continue;
+        NSString *ch = cell.ch ? [self textOfChar:cell.ch] : @" ";
+        for (NSUInteger k = 0; k < ch.length; k++) [cols appendBytes:&c length:sizeof c];
+        [t appendString:ch];
+    }
+    return t;
+}
+
+- (NSRange)columnsOfRange:(NSRange)r line:(NSInteger)line {
+    NSMutableData *cols = [NSMutableData data];
+    NSString *t = [self textOfLine:line columns:cols];
+    if (!r.length || NSMaxRange(r) > t.length) return NSMakeRange(0, 0);
+    const NSUInteger *c = cols.bytes;
+    NSUInteger first = c[r.location], last = c[NSMaxRange(r) - 1];
+    TCell end = [self absCell:line col:(NSInteger)last];
+    return NSMakeRange(first, last - first + ((end.attrs & TFWide) ? 2 : 1));
+}
+
+- (NSString *)workingDirectory {
+    NSString *cwd = _session.screen.cwd;
+    return cwd.length ? cwd : (_session.directory ?: NSHomeDirectory());
+}
+
+- (FTTerminalLink *)linkAtPoint:(NSPoint)p {
+    NSInteger line = [self lineAtPoint:p], col = [self colAtPoint:p];
+    NSMutableData *cols = [NSMutableData data];
+    NSString *t = [self textOfLine:line columns:cols];
+    if (!t.length) return nil;
+    const NSUInteger *c = cols.bytes;
+    NSUInteger unit = NSNotFound;
+    for (NSUInteger i = 0; i < t.length; i++) if ((NSInteger)c[i] == col) { unit = i; break; }
+    if (unit == NSNotFound) return nil;
+    for (FTTerminalLink *l in [TerminalView linksInText:t directory:self.workingDirectory])
+        if (NSLocationInRange(unit, l.range)) return l;
+    return nil;
+}
+
+- (void)openLink:(FTTerminalLink *)l {
+    if (l.path && _onOpenPath) { _onOpenPath(l.path, l.line, l.column); return; }
+    NSURL *u = l.url ?: (l.path ? [NSURL fileURLWithPath:l.path] : nil);
+    if (u) [NSWorkspace.sharedWorkspace openURL:u];
+}
+
+// Web addresses through the system's detector (with a scheme or host, so "v1.2" isn't one); then
+// runs of path characters that name something on disk, with a trailing ":12" or ":12:5" kept
+// apart as the place to open. Quotes, brackets and trailing punctuation are not part of a path.
++ (NSArray<FTTerminalLink *> *)linksInText:(NSString *)text directory:(NSString *)directory {
+    NSMutableArray<FTTerminalLink *> *out = [NSMutableArray array];
+    if (!text.length || text.length > 20000) return out;
+    static NSDataDetector *detector;
+    static NSRegularExpression *pathRun, *place;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        detector = [[NSDataDetector alloc] initWithTypes:NSTextCheckingTypeLink error:nil];
+        pathRun = [NSRegularExpression regularExpressionWithPattern:@"[^\\s\"'`()<>\\[\\]{}|,;]+" options:0 error:nil];
+        place = [NSRegularExpression regularExpressionWithPattern:@":(\\d+)(?::(\\d+))?$" options:0 error:nil];
+    });
+    for (NSTextCheckingResult *m in [detector matchesInString:text options:0 range:NSMakeRange(0, text.length)]) {
+        NSString *raw = [text substringWithRange:m.range];
+        NSURL *u = m.URL;
+        BOOL explicit = [raw rangeOfString:@"://"].location != NSNotFound || [raw.lowercaseString hasPrefix:@"mailto:"] ||
+                        [raw.lowercaseString hasPrefix:@"www."];
+        if (!u || u.isFileURL || !explicit) continue;
+        FTTerminalLink *l = [FTTerminalLink new];
+        l.range = m.range;
+        l.url = u;
+        [out addObject:l];
+    }
+    NSFileManager *fm = NSFileManager.defaultManager;
+    for (NSTextCheckingResult *m in [pathRun matchesInString:text options:0 range:NSMakeRange(0, text.length)]) {
+        NSRange r = m.range;
+        BOOL taken = NO;
+        for (FTTerminalLink *l in out) if (NSIntersectionRange(l.range, r).length) { taken = YES; break; }
+        if (taken) continue;
+        NSString *word = [text substringWithRange:r];
+        // "file.c:12:5:" from a compiler, "notes.md." at the end of a sentence
+        while (word.length && [@".:" rangeOfString:[word substringFromIndex:word.length - 1]].location != NSNotFound &&
+               ![word hasSuffix:@".."] && ![word isEqualToString:@"."]) {
+            NSTextCheckingResult *pl = [place firstMatchInString:word options:0 range:NSMakeRange(0, word.length)];
+            if (pl && NSMaxRange(pl.range) == word.length) break;
+            word = [word substringToIndex:word.length - 1];
+        }
+        NSUInteger line = 0, column = 0;
+        NSTextCheckingResult *pl = [place firstMatchInString:word options:0 range:NSMakeRange(0, word.length)];
+        NSString *name = word;
+        if (pl) {
+            line = (NSUInteger)[word substringWithRange:[pl rangeAtIndex:1]].integerValue;
+            if ([pl rangeAtIndex:2].location != NSNotFound) column = (NSUInteger)[word substringWithRange:[pl rangeAtIndex:2]].integerValue;
+            name = [word substringToIndex:pl.range.location];
+        }
+        if ([name hasPrefix:@"file://"]) name = [NSURL URLWithString:name].path ?: name;
+        // "/", "~/", "..": too common in prompts and prose to be what was meant
+        if (name.length < 2 || [@[@"~/", @"./", @"..", @"../", @"//"] containsObject:name]) continue;
+        // a bare word ("make", "done") is never taken for a file: it needs a slash or an extension
+        if ([name rangeOfString:@"/"].location == NSNotFound && name.pathExtension.length == 0) continue;
+        NSString *full = [name hasPrefix:@"~"] ? name.stringByExpandingTildeInPath
+                       : [name hasPrefix:@"/"] ? name
+                       : directory.length ? [directory stringByAppendingPathComponent:name] : nil;
+        full = full.stringByStandardizingPath;
+        if (!full.length || ![fm fileExistsAtPath:full]) continue;
+        FTTerminalLink *l = [FTTerminalLink new];
+        l.range = NSMakeRange(r.location, word.length);
+        l.path = full;
+        l.line = line;
+        l.column = column;
+        [out addObject:l];
+    }
+    [out sortUsingComparator:^NSComparisonResult(FTTerminalLink *a, FTTerminalLink *b) {
+        return a.range.location < b.range.location ? NSOrderedAscending : a.range.location > b.range.location ? NSOrderedDescending : NSOrderedSame;
+    }];
+    return out;
 }
 
 - (NSMenu *)menuForEvent:(NSEvent *)e {
@@ -804,7 +956,7 @@ static void themeColors(BOOL dark, uint32_t *out16, uint32_t *bg, uint32_t *fg) 
     paste.target = self;
     NSMenuItem *all = [[NSMenuItem alloc] initWithTitle:FTL(@"Select All") action:@selector(selectAll:) keyEquivalent:@""];
     all.target = self;
-    NSMenuItem *clear = [[NSMenuItem alloc] initWithTitle:FTL(@"Clear") action:@selector(clear:) keyEquivalent:@""];
+    NSMenuItem *clear = [[NSMenuItem alloc] initWithTitle:FTL(@"Clear") action:@selector(clear:) keyEquivalent:@"k"];   // shown; handled in performKeyEquivalent:
     clear.target = self;
     [m addItem:copy];
     [m addItem:paste];
@@ -827,7 +979,8 @@ static void themeColors(BOOL dark, uint32_t *out16, uint32_t *bg, uint32_t *fg) 
 }
 
 - (void)paste:(id)sender {
-    NSString *s = [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString];
+    // Files copied in Finder (or the file tree) paste as their quoted paths, not their bare names.
+    NSString *s = [TerminalView quotedPathsOn:NSPasteboard.generalPasteboard] ?: [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString];
     if (!s.length) return;
     s = [[s stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"] stringByReplacingOccurrencesOfString:@"\r" withString:@"\n"];
     s = [s stringByReplacingOccurrencesOfString:@"\n" withString:@"\r"];
@@ -856,7 +1009,44 @@ static void themeColors(BOOL dark, uint32_t *out16, uint32_t *bg, uint32_t *fg) 
 
 - (BOOL)validateMenuItem:(NSMenuItem *)item {
     if (item.action == @selector(copy:)) return YES;          // without a selection it interrupts
-    if (item.action == @selector(paste:)) return [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString].length > 0;
+    if (item.action == @selector(paste:))
+        return [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString].length > 0 || [TerminalView quotedPathsOn:NSPasteboard.generalPasteboard];
+    return YES;
+}
+
+#pragma mark Files dropped or pasted
+
+// A path the shell reads back as one word: left alone when it is plain, else in single quotes.
++ (NSString *)shellQuoted:(NSString *)path {
+    static NSCharacterSet *unsafe;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        unsafe = [[NSCharacterSet characterSetWithCharactersInString:
+                   @"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-./+@%:,=~"] invertedSet];
+    });
+    if (path.length && [path rangeOfCharacterFromSet:unsafe].location == NSNotFound && ![path hasPrefix:@"~"]) return path;
+    return [NSString stringWithFormat:@"'%@'", [path stringByReplacingOccurrencesOfString:@"'" withString:@"'\\''"]];
+}
+
+// The pasteboard's files as quoted paths separated by spaces, with a trailing space so the next
+// argument can follow; nil when it holds no files.
++ (NSString *)quotedPathsOn:(NSPasteboard *)pb {
+    NSArray<NSURL *> *urls = [pb readObjectsForClasses:@[NSURL.class] options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}];
+    if (!urls.count) return nil;
+    NSMutableArray *words = [NSMutableArray array];
+    for (NSURL *u in urls) [words addObject:[self shellQuoted:u.path]];
+    return [[words componentsJoinedByString:@" "] stringByAppendingString:@" "];
+}
+
+- (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)info {
+    return [TerminalView quotedPathsOn:info.draggingPasteboard] ? NSDragOperationCopy : NSDragOperationNone;
+}
+- (NSDragOperation)draggingUpdated:(id<NSDraggingInfo>)info { return [self draggingEntered:info]; }
+- (BOOL)performDragOperation:(id<NSDraggingInfo>)info {
+    NSString *s = [TerminalView quotedPathsOn:info.draggingPasteboard];
+    if (!s) return NO;
+    [_session writeString:s];
+    [self.window makeFirstResponder:self];
     return YES;
 }
 

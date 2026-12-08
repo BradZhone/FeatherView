@@ -374,6 +374,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     // Shown in the panel. A double click is the same thing here: there are no tabs to pin, and
     // sending it to the main window on a double click would undo the point of the panel.
     _tree.onOpen = ^(NSString *path, BOOL pinned) { [weak openFile:path]; };
+    _tree.onDrop = ^BOOL(NSArray<NSString *> *paths, NSString *folder, BOOL copy) { return [weak dropPaths:paths into:folder copy:copy]; };
     [self layoutContent];
 }
 
@@ -637,6 +638,33 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     }];
 }
 
+// Dragged or pasted into a folder of the panel's tree, as in the main window: a move takes open
+// tabs along (here, and through onMoved in the main window); nothing is overwritten; copying into
+// the item's own folder makes "name copy".
+- (BOOL)dropPaths:(NSArray<NSString *> *)paths into:(NSString *)folder copy:(BOOL)copy {
+    if (!folder.length) return NO;
+    NSString *root = _tree.rootPath, *last = nil;
+    NSMutableArray *errors = [NSMutableArray array];
+    for (NSString *p in paths) {
+        if ([p isEqualToString:root]) continue;
+        BOOL inside = NO;
+        for (NSString *q in paths) if (![q isEqualToString:p] && FOPathIsWithin(p, q)) { inside = YES; break; }
+        if (inside) continue;                                   // its folder takes it along
+        NSString *to = [folder stringByAppendingPathComponent:p.lastPathComponent];
+        if ([to isEqualToString:p]) {
+            if (!copy) continue;
+            to = FODuplicateName(p);
+        }
+        NSString *err = copy ? FOCopy(p, to) : FORename(p, to);
+        if (err) { [errors addObject:[NSString stringWithFormat:FTL(@"%@: %@"), p.lastPathComponent, err]]; continue; }
+        if (!copy) { [self retargetDocsFrom:p to:to]; if (_onMoved) _onMoved(p, to); }
+        last = to;
+    }
+    if (last) [_tree reloadAndReveal:last];
+    if (errors.count) [self flash:[errors componentsJoinedByString:@"\n"]];
+    return last != nil;
+}
+
 // After a rename or move: point every tab that was under `from` at its place under `to`.
 - (void)retargetDocsFrom:(NSString *)from to:(NSString *)to {
     for (FloatDoc *d in _docs) {
@@ -898,9 +926,13 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
 
 - (void)reloadTabs {
     NSMutableArray<TabItem *> *items = [NSMutableArray array];
+    NSMutableArray *paths = [NSMutableArray array];
+    for (FloatDoc *d in _docs) if (!d.untitled && d.path) [paths addObject:d.path];
+    NSDictionary<NSString *, NSString *> *folders = FODistinguishingFolders(paths);
     for (FloatDoc *d in _docs) {
         TabItem *t = [TabItem new];
         t.title = d.untitled ? (d.title ?: @"") : (d.path.lastPathComponent ?: @"");
+        if (!d.untitled && d.path) t.subtitle = folders[d.path];
         t.dirty = floatDocDirty(d);
         t.toolTip = d.untitled ? FTL(@"New document (⌘S to choose where to save)") : d.path.stringByAbbreviatingWithTildeInPath;
         t.missing = !d.untitled && d.path.length && ![NSFileManager.defaultManager fileExistsAtPath:d.path];
@@ -1097,10 +1129,14 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
 }
 
 // Hiding the panel leaves its unsaved file alone — it is still there on the next ⇧⌘E, exactly as
-// the main window keeps a dirty tab. Quitting is where the reader has to decide, which is what
-// this answers for.
+// the main window keeps a dirty tab. Quitting is where the reader has to decide about a real file.
+// A ⌘N draft is not asked about: like the main window's untitled tabs, its text is written to its
+// backup and the tab comes back on the next launch, so quitting loses nothing. Closing a draft's
+// tab still asks.
 - (BOOL)confirmUnsavedBeforeClosing {
-    for (FloatDoc *d in _docs.copy) if (floatDocDirty(d) && ![self confirmUnsavedDoc:d]) return NO;
+    [self backupUntitledDrafts];
+    [self persistTabs];
+    for (FloatDoc *d in _docs.copy) if (!d.untitled && floatDocDirty(d) && ![self confirmUnsavedDoc:d]) return NO;
     return YES;
 }
 
@@ -1504,7 +1540,21 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
 
 - (void)windowDidResignKey:(NSNotification *)n {
     [self flushAutoSave];               // switching away from the panel, as in the main window
+    if ([self reclaimKeyAfterShow]) return;
     [self hideForBlur];
+}
+
+// Activating the app hands the keyboard back to the window that last had it — usually the main
+// window — a moment after -show made the panel key. That is AppKit finishing the show, not the
+// reader leaving: with hide-on-blur on it hid the panel the instant it appeared, so the shortcut
+// seemed to work once and then never again. Within the show's grace period the panel takes the
+// keyboard back instead.
+- (BOOL)reclaimKeyAfterShow {
+    if (!self.justShown || !_panel.isVisible || self.ownDialogIsUp) return NO;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self->_panel.isVisible && !self->_panel.isKeyWindow && !self.ownDialogIsUp) [self->_panel makeKeyAndOrderFront:nil];
+    });
+    return YES;
 }
 
 // A sheet or alert of the panel's own (the folder picker, a name or save prompt) takes the key
@@ -1528,11 +1578,14 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
 
 - (void)otherWindowBecameKey:(NSNotification *)n {
     NSWindow *w = n.object;
-    if (w == _panel || w.sheetParent == _panel || self.justShown) return;
+    if (w == _panel || w.sheetParent == _panel) return;
+    if ([self reclaimKeyAfterShow]) return;
     [self hideForBlur];
 }
 
-- (void)appResignedActive:(NSNotification *)n { [self hideForBlur]; }
+// Not within the show's grace period either: activation is settled by the system a moment later,
+// and a deactivation it reports then belongs to the show, not to the reader leaving.
+- (void)appResignedActive:(NSNotification *)n { if (!self.justShown) [self hideForBlur]; }
 
 // Showing can itself move the reader to another desktop; that one is not a reason to hide.
 - (void)activeSpaceChanged:(NSNotification *)n { if (!self.justShown) [self hideForBlur]; }

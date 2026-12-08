@@ -14,6 +14,13 @@
 @property (nonatomic) BOOL showHidden;
 // User opened a file: pinned = double click (keep the tab), otherwise a preview tab.
 @property (nonatomic, copy) void (^onOpen)(NSString *path, BOOL pinned);
+// Files dropped (or pasted) into `folder`: dragged within the tree they move, from elsewhere — or
+// with ⌥ held — they are copied. Returns whether anything was done. Without it the tree takes no
+// drops (it can still be dragged from, to Finder, a terminal or the editor).
+@property (nonatomic, copy) BOOL (^onDrop)(NSArray<NSString *> *paths, NSString *folder, BOOL copy);
+// Where a drop or paste aimed at this row lands: a folder itself, a file's folder, the root for nil.
+- (NSString *)folderForPath:(NSString *)path;
+@property (nonatomic) NSPasteboard *pasteboard;       // tests: ⌘C / ⌘V use this instead of the general one
 @property (nonatomic, readonly) NSString *selectedPath;                  // first selected row
 @property (nonatomic, readonly) NSArray<NSString *> *selectedPaths;      // ⇧ / ⌘ click selects several, in row order
 @property (nonatomic, readonly) NSString *clickedPath;   // row under a right-click, or nil
@@ -32,5 +39,6 @@
 @end
 
 // Return renames (one item), ⌘⌫ moves the selection to Trash (sent as renameItem: / trashItem: up the responder chain).
+// ⌘C puts the selected files on the pasteboard (for Finder, a terminal); ⌘V copies files there into the selected folder.
 @interface FileOutlineView : NSOutlineView
 @end

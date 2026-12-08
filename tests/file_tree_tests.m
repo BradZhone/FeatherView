@@ -4,10 +4,22 @@
 #import "TextEditorView.h"
 #import "TerminalView.h"
 #import "Localization.h"
+#import "TabBarView.h"
+#import "FileOps.h"
 
 @interface AppDelegate (FileTreeTests)
 - (void)buildWindow;
 - (void)buildMenu;
+- (void)openTerminalHere:(id)sender;
+@end
+
+@interface ContentController (FileTreeTests)
+- (void)openFromTerminal:(NSString *)path line:(NSUInteger)line column:(NSUInteger)column;
+@end
+
+@interface FileOutlineView (FileTreeTests)
+- (void)copy:(id)sender;
+- (void)paste:(id)sender;
 @end
 
 static int failures;
@@ -527,6 +539,259 @@ static void emptyRoots(AppDelegate *app, NSString *root) {
     CHECK(app->_outline.numberOfRows == 0 && !app->_tree.collapseButton.enabled, "clearing root leaves a safe empty tree");
 }
 
+// Stands in for a drag: what validateDrop / acceptDrop read off NSDraggingInfo.
+@interface FakeDrag : NSObject
+@property (nonatomic) NSPasteboard *draggingPasteboard;
+@property (nonatomic, weak) id draggingSource;
+@property (nonatomic) NSDragOperation draggingSourceOperationMask;
+@end
+@implementation FakeDrag
+@end
+
+static FakeDrag *fakeDrag(NSArray<NSString *> *paths, id source, NSDragOperation mask) {
+    FakeDrag *d = [FakeDrag new];
+    d.draggingPasteboard = [NSPasteboard pasteboardWithUniqueName];
+    NSMutableArray *urls = [NSMutableArray array];
+    for (NSString *p in paths) [urls addObject:[NSURL fileURLWithPath:p]];
+    [d.draggingPasteboard clearContents];
+    [d.draggingPasteboard writeObjects:urls];
+    d.draggingSource = source;
+    d.draggingSourceOperationMask = mask;
+    return d;
+}
+
+static NSMenuItem *menuItem(NSMenu *m, SEL action) {
+    for (NSMenuItem *i in m.itemArray) if (i.action == action) return i;
+    return nil;
+}
+
+static void dismissSheet(NSWindow *w) { if (w.attachedSheet) [w endSheet:w.attachedSheet]; }
+
+static void findView(NSView *v, Class c, NSMutableArray *out) {
+    if ([v isKindOfClass:c]) [out addObject:v];
+    for (NSView *s in v.subviews) findView(s, c, out);
+}
+
+// Right-click in the tree and on a tab: terminal, default app, relative paths, duplicate; files
+// dragged within the tree move (tabs follow), from elsewhere or with ⌥ they copy; ⌘C / ⌘V; and
+// what the terminal types for a dropped or pasted file.
+static void fileOperations(AppDelegate *app, NSString *root) {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSString *ws = folder(root, @"ops");
+    NSString *a = file(folder(ws, @"a"), @"note.md");
+    NSString *b = folder(ws, @"b");
+    NSString *taken = file(b, @"note.md");
+    [@"keep me\n" writeToFile:taken atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    NSString *outside = file(root, @"outside file.txt");
+    [app->_content closeAllWithoutAsking];
+    [app openRoot:ws];
+    NSPasteboard *pb = [NSPasteboard pasteboardWithUniqueName];
+    app->_pasteboard = pb;
+    app->_tree.pasteboard = pb;
+
+    // The tree's context menu, stamped with the right-clicked paths.
+    NSMenu *m = [app treeContextMenu];
+    for (NSMenuItem *i in m.itemArray) i.representedObject = @[a, b];
+    NSMenuItem *term = menuItem(m, @selector(openTerminalHere:)), *rel = menuItem(m, @selector(copyItemRelativePath:));
+    NSMenuItem *dflt = menuItem(m, @selector(openItemsInDefaultApp:)), *dup = menuItem(m, @selector(duplicateItem:));
+    CHECK(term && rel && dflt && dup, "the tree menu offers terminal, relative path, default app and duplicate");
+    CHECK([term.title isEqualToString:FTL(@"Open in Terminal")] && [app validateMenuItem:term], "Open in Terminal is enabled");
+    CHECK([app validateMenuItem:rel] && [rel.title isEqualToString:@"Copy 2 Relative Paths"], "two relative paths (%s)", rel.title.UTF8String);
+    CHECK([app validateMenuItem:dflt], "a file among the targets enables Open with Default App");
+    [app copyItemRelativePath:rel];
+    CHECK([[pb stringForType:NSPasteboardTypeString] isEqualToString:@"a/note.md\nb"], "relative to the workspace (%s)",
+          [pb stringForType:NSPasteboardTypeString].UTF8String);
+    for (NSMenuItem *i in m.itemArray) i.representedObject = @[ws];
+    CHECK(![app validateMenuItem:rel] && ![app validateMenuItem:dup] && ![app validateMenuItem:dflt],
+          "the root has no relative path, no duplicate and no default app");
+    for (NSMenuItem *i in m.itemArray) i.representedObject = @[b];
+    CHECK(![app validateMenuItem:dflt], "a folder alone does not enable Open with Default App");
+
+    NSUInteger terms = app->_content.terminalCount;
+    for (NSMenuItem *i in m.itemArray) i.representedObject = @[a];
+    [app openTerminalHere:term];
+    CHECK(app->_content.terminalCount == terms + 1, "Open in Terminal starts a shell");
+    NSMutableArray *tvs = [NSMutableArray array];
+    findView(app->_win.contentView, TerminalView.class, tvs);
+    TerminalView *tv = tvs.lastObject;
+    [app->_win makeFirstResponder:tv];
+    NSEvent *(^key)(NSString *, NSEventModifierFlags) = ^NSEvent *(NSString *c, NSEventModifierFlags f) {
+        return [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:f timestamp:0
+                            windowNumber:app->_win.windowNumber context:nil characters:c charactersIgnoringModifiers:c isARepeat:NO keyCode:40];
+    };
+    CHECK(tv && [tv performKeyEquivalent:key(@"k", NSEventModifierFlagCommand)], "⌘K in a focused terminal is taken (clears it)");
+    CHECK(![tv performKeyEquivalent:key(@"k", NSEventModifierFlagCommand | NSEventModifierFlagShift)], "⇧⌘K is left to the menus");
+    [app->_content closeTerminal:app->_content.activeTerminal];
+
+    // Duplicate: "name copy", then "name copy 2"; a folder takes its contents along.
+    [app duplicateItem:dup];
+    NSString *copy1 = [ws stringByAppendingPathComponent:@"a/note copy.md"];
+    CHECK([fm fileExistsAtPath:copy1] && [fm fileExistsAtPath:a], "duplicate makes “note copy.md” beside the original");
+    [app duplicateItem:dup];
+    CHECK([fm fileExistsAtPath:[ws stringByAppendingPathComponent:@"a/note copy 2.md"]], "a second duplicate is “note copy 2.md”");
+    for (NSMenuItem *i in m.itemArray) i.representedObject = @[b];
+    [app duplicateItem:dup];
+    CHECK([fm fileExistsAtPath:[ws stringByAppendingPathComponent:@"b copy/note.md"]], "a duplicated folder keeps its contents");
+
+    // validateDrop: what a drag over the tree would do.
+    NSOutlineView *ov = app->_outline;
+    [app->_tree reload];
+    FileNode *bNode = nodeForPath(ov, b);
+    NSDragOperation all = NSDragOperationMove | NSDragOperationCopy | NSDragOperationGeneric;
+    id<NSDraggingInfo> inside = (id)fakeDrag(@[a], ov, all);
+    CHECK([app->_tree outlineView:ov validateDrop:inside proposedItem:bNode proposedChildIndex:NSOutlineViewDropOnItemIndex] == NSDragOperationMove,
+          "a drag within the tree moves");
+    id<NSDraggingInfo> option = (id)fakeDrag(@[a], ov, NSDragOperationCopy);
+    CHECK([app->_tree outlineView:ov validateDrop:option proposedItem:bNode proposedChildIndex:0] == NSDragOperationCopy, "with ⌥ it copies");
+    id<NSDraggingInfo> finder = (id)fakeDrag(@[outside], nil, all);
+    CHECK([app->_tree outlineView:ov validateDrop:finder proposedItem:bNode proposedChildIndex:0] == NSDragOperationCopy, "from Finder it copies");
+    id<NSDraggingInfo> intoSelf = (id)fakeDrag(@[b], ov, all);
+    CHECK([app->_tree outlineView:ov validateDrop:intoSelf proposedItem:bNode proposedChildIndex:0] == NSDragOperationNone, "not a folder into itself");
+    id<NSDraggingInfo> same = (id)fakeDrag(@[taken], ov, all);
+    CHECK([app->_tree outlineView:ov validateDrop:same proposedItem:bNode proposedChildIndex:0] == NSDragOperationNone,
+          "not onto the folder it is already in");
+    FileNode *takenNode = nodeForPath(ov, taken);
+    if (!takenNode) { [ov expandItem:bNode]; takenNode = nodeForPath(ov, taken); }
+    CHECK([app->_tree outlineView:ov validateDrop:inside proposedItem:takenNode proposedChildIndex:NSOutlineViewDropOnItemIndex] == NSDragOperationMove,
+          "dropping on a file aims at its folder");
+
+    // Moving takes the open tab along; a name already taken is reported and nothing is overwritten.
+    [app->_content openPath:a preview:NO focus:NO];
+    CHECK(![app dropPaths:@[a] into:b copy:NO], "a clash moves nothing");
+    dismissSheet(app->_win);
+    CHECK([fm fileExistsAtPath:a] && [[NSString stringWithContentsOfFile:taken encoding:NSUTF8StringEncoding error:nil] isEqualToString:@"keep me\n"],
+          "and the file already there is untouched");
+    NSString *c = folder(ws, @"c");
+    CHECK([app dropPaths:@[a] into:c copy:NO], "a move into another folder");
+    NSString *moved = [c stringByAppendingPathComponent:@"note.md"];
+    CHECK([fm fileExistsAtPath:moved] && ![fm fileExistsAtPath:a], "the file is moved on disk");
+    CHECK([app->_content.openPaths containsObject:moved] && ![app->_content.openPaths containsObject:a], "its tab follows");
+    CHECK([app->_tree.selectedPath isEqualToString:moved], "and the tree selects it in its new place");
+
+    // A copy from outside the workspace leaves the original; copying into its own folder makes a duplicate.
+    CHECK([app dropPaths:@[outside] into:c copy:YES], "a file from Finder is copied in");
+    CHECK([fm fileExistsAtPath:outside] && [fm fileExistsAtPath:[c stringByAppendingPathComponent:@"outside file.txt"]], "and the original stays");
+    CHECK([app dropPaths:@[moved] into:c copy:YES] && [fm fileExistsAtPath:[c stringByAppendingPathComponent:@"note copy.md"]],
+          "copying into its own folder makes a “copy”");
+
+    // ⌘C writes file URLs; ⌘V copies them into the selected folder.
+    [app->_tree revealPath:moved];
+    [(FileOutlineView *)ov copy:nil];
+    NSArray<NSURL *> *urls = [pb readObjectsForClasses:@[NSURL.class] options:nil];
+    CHECK(urls.count == 1 && [urls.firstObject.path isEqualToString:moved], "⌘C puts the selected file on the pasteboard");
+    [app->_tree revealPath:b];
+    [(FileOutlineView *)ov paste:nil];
+    dismissSheet(app->_win);       // b already has a note.md: reported, not overwritten
+    [app->_tree reloadAndReveal:folder(ws, @"d")];        // a folder made outside the app: the tree hasn't seen it yet
+    [(FileOutlineView *)ov paste:nil];
+    dismissSheet(app->_win);
+    CHECK([fm fileExistsAtPath:[ws stringByAppendingPathComponent:@"d/note.md"]], "⌘V on a folder copies the file into it");
+
+    // The tab menu: reveal in the tree, terminal, relative path.
+    NSMutableArray *bars = [NSMutableArray array];
+    findView(app->_content.view, TabBarView.class, bars);
+    TabBarView *bar = bars.firstObject;
+    NSMenu *tm = bar.menuForIndex ? bar.menuForIndex(0) : nil;
+    CHECK(menuItem(tm, NSSelectorFromString(@"menuRevealInTree:")) && menuItem(tm, NSSelectorFromString(@"menuOpenTerminal:")) &&
+          menuItem(tm, NSSelectorFromString(@"menuCopyRelativePath:")), "the tab menu offers reveal, terminal and relative path");
+    [app showSidebarTab:1];
+    NSMenuItem *reveal = menuItem(tm, NSSelectorFromString(@"menuRevealInTree:"));
+    [NSApp sendAction:reveal.action to:reveal.target from:reveal];
+    CHECK(app->_tabs.selectedSegment == 0 && [app->_tree.selectedPath isEqualToString:moved] && app->_win.firstResponder == ov,
+          "Reveal in File Tree switches to Files, selects the file and focuses the tree");
+
+    // The terminal types dropped and pasted files as shell words.
+    CHECK([[TerminalView shellQuoted:@"/tmp/plain-name_1.txt"] isEqualToString:@"/tmp/plain-name_1.txt"], "a plain path is left alone");
+    CHECK([[TerminalView shellQuoted:@"/tmp/it's here"] isEqualToString:@"'/tmp/it'\\''s here'"], "spaces and quotes are single-quoted");
+    CHECK([[TerminalView shellQuoted:@"/tmp/$HOME;rm"] isEqualToString:@"'/tmp/$HOME;rm'"], "shell metacharacters are not live");
+    NSPasteboard *tp = fakeDrag(@[taken, outside], nil, 0).draggingPasteboard;
+    NSString *typed = [TerminalView quotedPathsOn:tp];
+    NSString *want = [NSString stringWithFormat:@"%@ '%@' ", taken, outside];
+    CHECK([typed isEqualToString:want], "two files type as two words and a trailing space (%s)", typed.UTF8String);
+    NSPasteboard *textOnly = [NSPasteboard pasteboardWithUniqueName];
+    [textOnly clearContents];
+    [textOnly setString:@"hello" forType:NSPasteboardTypeString];
+    CHECK([TerminalView quotedPathsOn:textOnly] == nil, "plain text is not taken for files");
+
+    app->_pasteboard = nil;
+    app->_tree.pasteboard = nil;
+    [app->_content closeAllWithoutAsking];
+}
+
+static FTTerminalLink *linkNamed(NSArray<FTTerminalLink *> *links, NSString *text, NSString *word) {
+    for (FTTerminalLink *l in links) if ([[text substringWithRange:l.range] isEqualToString:word]) return l;
+    return nil;
+}
+
+// What ⌘-click finds in terminal output; same-name tabs; a tab following a file moved by another
+// program; and the floating workspace's tree taking drops like the main one.
+static void linksTabsAndMoves(AppDelegate *app, NSString *root) {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSString *ws = folder(root, @"links");
+    NSString *src = file(folder(ws, @"src"), @"main.c");
+    file(ws, @"README.md");
+    NSString *spaced = file(ws, @"two words.txt");
+
+    // Terminal links: compiler output, relative and absolute paths, URLs; bare words never.
+    NSString *t = @"src/main.c:12:5: error: oops — see https://example.com/doc. Also README.md, ./src and make.";
+    NSArray<FTTerminalLink *> *links = [TerminalView linksInText:t directory:ws];
+    FTTerminalLink *c = linkNamed(links, t, @"src/main.c:12:5");
+    CHECK(c && [c.path isEqualToString:src] && c.line == 12 && c.column == 5, "file:line:col from a compiler (%s)", c.path.UTF8String);
+    FTTerminalLink *u = linkNamed(links, t, @"https://example.com/doc");
+    CHECK(u && [u.url.absoluteString isEqualToString:@"https://example.com/doc"] && !u.path, "a web address, without the full stop");
+    CHECK(linkNamed(links, t, @"README.md") && linkNamed(links, t, @"./src"), "a file with an extension and a ./folder");
+    CHECK(!linkNamed(links, t, @"make") && !linkNamed(links, t, @"error"), "a bare word is not a path");
+    NSString *t2 = [NSString stringWithFormat:@"cat %@ missing.md v1.2 '%@'", src, spaced];
+    NSArray *links2 = [TerminalView linksInText:t2 directory:ws];
+    CHECK(linkNamed(links2, t2, src) != nil, "an absolute path");
+    CHECK(!linkNamed(links2, t2, @"missing.md") && !linkNamed(links2, t2, @"v1.2"), "only paths that exist; version numbers are not links");
+    CHECK(links2.count == 1, "a quoted path with a space is not split into two links (%lu)", (unsigned long)links2.count);
+    CHECK([TerminalView linksInText:@"~/  /  .." directory:ws].count == 0, "a lone ~/, / or .. is not offered");
+
+    [app->_content closeAllWithoutAsking];
+    [app openRoot:ws];
+    [app->_content openFromTerminal:src line:3 column:0];
+    CHECK([app->_content.currentPath isEqualToString:src] && [app->_content.openPaths containsObject:src], "⌘-click on a file opens it");
+    [app->_content openFromTerminal:[ws stringByAppendingPathComponent:@"src"] line:0 column:0];
+    CHECK([app->_tree.selectedPath isEqualToString:[ws stringByAppendingPathComponent:@"src"]], "⌘-click on a workspace folder shows it in the tree");
+
+    // Same-name tabs: the shortest run of folders that tells them apart.
+    NSDictionary *d = FODistinguishingFolders(@[@"/w/a/x/f.c", @"/w/b/x/f.c", @"/w/c/y/f.c", @"/w/g.c"]);
+    CHECK([d[@"/w/a/x/f.c"] isEqualToString:@"…/a/x"] && [d[@"/w/b/x/f.c"] isEqualToString:@"…/b/x"] && [d[@"/w/c/y/f.c"] isEqualToString:@"y"],
+          "a/x, b/x and y (%s %s %s)", [d[@"/w/a/x/f.c"] UTF8String], [d[@"/w/b/x/f.c"] UTF8String], [d[@"/w/c/y/f.c"] UTF8String]);
+    CHECK(!d[@"/w/g.c"], "a unique name has no folder");
+    NSDictionary *d2 = FODistinguishingFolders(@[@"/a/f.c", @"/f.c"]);
+    CHECK([d2[@"/a/f.c"] isEqualToString:@"a"] && [d2[@"/f.c"] isEqualToString:@"/"], "the root folder reads / (%s)", [d2[@"/f.c"] UTF8String]);
+
+    // A file renamed by another program: its tab follows.
+    NSString *moved = [[src stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"renamed.c"];
+    CHECK(rename(src.fileSystemRepresentation, moved.fileSystemRepresentation) == 0, "rename outside the app");
+    [app->_content checkExternalChanges];
+    CHECK([app->_content.openPaths containsObject:moved] && ![app->_content.openPaths containsObject:src], "the tab follows the rename");
+    NSString *gone = folder(ws, @"elsewhere");
+    NSString *farther = [gone stringByAppendingPathComponent:@"renamed.c"];
+    rename(moved.fileSystemRepresentation, farther.fileSystemRepresentation);
+    [app->_content checkExternalChanges];
+    CHECK([app->_content.openPaths containsObject:farther], "and a move into another folder");
+
+    // The floating workspace's tree: a move takes its tabs and the main window's along.
+    FloatPanel *fp = app.floatPanel;
+    fp.folder = ws;
+    NSString *readme = [ws stringByAppendingPathComponent:@"README.md"];
+    [fp openFile:readme];
+    [app->_content openPath:readme preview:NO focus:NO];
+    NSString *dest = folder(ws, @"docs");
+    CHECK([fp dropPaths:@[readme] into:dest copy:NO], "a drop in the panel's tree moves the file");
+    NSString *there = [dest stringByAppendingPathComponent:@"README.md"];
+    CHECK([fm fileExistsAtPath:there] && [fp.openPaths containsObject:there], "the panel's tab follows");
+    CHECK([app->_content.openPaths containsObject:there], "and so does the main window's");
+    CHECK([fp dropPaths:@[there] into:dest copy:YES] && [fm fileExistsAtPath:[dest stringByAppendingPathComponent:@"README copy.md"]],
+          "copying into the same folder makes a copy");
+    CHECK(fp.tree.onDrop != nil, "the panel's tree takes drops");
+    while (fp.tabCount) [fp closeTab:0];
+    [app->_content closeAllWithoutAsking];
+}
+
 int main(void) {
     @autoreleasepool {
         const char *home = getenv("CFFIXED_USER_HOME"), *pids = getenv("FEATHERVIEW_TERMINAL_PIDS_DIR");
@@ -560,6 +825,8 @@ int main(void) {
             menuActionsAreOurs(app);
             shortcutsSurvived();
             sidebarShortcut(app);
+            fileOperations(app, root);
+            linksTabsAndMoves(app, root);
             emptyRoots(app, root);
         } @finally {
             [app->_watcher stop];

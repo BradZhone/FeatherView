@@ -551,3 +551,15 @@
 "That combination can’t be used." = "这个组合不能用。";
 "The panel’s header switches between these. Double-click one to show it in Finder." = "浮窗顶部可以在这些文件夹之间切换。双击可在访达中显示。";
 "Works in any app, so it is taken from every other one. Click and press a combination; ⌫ clears it." = "在任何应用里都有效，因此会占用其他应用的这个组合。点击后按下组合键；⌫ 清除。";
+
+/* File tree: open in terminal, relative paths, duplicate, drag and drop */
+"Open in Terminal" = "在终端中打开";
+"Copy %lu Relative Paths" = "拷贝 %lu 个相对路径";
+"Duplicate" = "复制";
+"Couldn’t Copy" = "无法拷贝";
+"Couldn’t Move" = "无法移动";
+"Couldn’t Duplicate" = "无法复制";
+"Can’t move to another disk; hold Option to copy" = "无法移动到其他磁盘；按住 Option 键可拷贝";
+"A folder can’t be copied into itself" = "文件夹不能拷贝到自身之中";
+"%@ copy" = "%@ 副本";
+"%@ copy %lu" = "%@ 副本 %lu";

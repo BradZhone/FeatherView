@@ -55,6 +55,7 @@
 - (BOOL)openDroppedURLs:(NSArray<NSURL *> *)urls;       // files and folders dragged onto the window
 - (void)fileSystemChanged;                 // the workspace watcher fired           // after the window was closed: its session comes back, ⌘Q asks again
 - (void)showSidebarTab:(NSInteger)tab;     // 0 files, 1 search; also reveals a hidden sidebar
+- (void)revealInFileTree:(NSString *)path; // Files tab, select the path, focus the tree
 - (void)setSidebarVisible:(BOOL)visible;
 - (void)toggleFileSidebar:(id)sender;     // not toggleSidebar:, which AppKit already owns
 @end
@@ -75,6 +76,8 @@
 - (NSString *)targetPathFrom:(id)sender;               // first of targetPathsFrom:
 - (NSArray<NSString *> *)targetPathsFrom:(id)sender;   // context-menu paths, else the tree selection, else the open file
 - (void)copyItemPath:(id)sender;
+- (void)copyItemRelativePath:(id)sender;
+- (NSArray<NSString *> *)relativePaths:(NSArray<NSString *> *)paths;   // to the workspace root; others dropped
 - (void)rebuildRootPopupMenu:(NSMenu *)menu;
 - (NSWindow *)windowForClose;                          // the key window when it isn't the main one
 // YES when this command belongs to the main window and the floating panel is the one in front, so
@@ -89,4 +92,6 @@
 - (void)removeRecentRoot:(NSString *)root;    // one entry; its saved session stays
 - (NSArray<NSString *> *)trashablePaths:(NSArray<NSString *> *)paths;
 - (void)trashItem:(id)sender;              // every target; one sheet for all errors
+- (void)duplicateItem:(id)sender;          // "name copy" beside each target
+- (BOOL)dropPaths:(NSArray<NSString *> *)paths into:(NSString *)folder copy:(BOOL)copy;   // tree drag / ⌘V
 @end
