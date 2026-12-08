@@ -95,10 +95,10 @@ Up to three editor columns and three terminal columns, each with its own tabs. D
 | Images, SVG, PDF | Zoom (also ⌘-scroll) and rotation; vector SVG; PDF thumbnails, two-page layout and search |
 | Excel and Word | Spreadsheet view with formats, merged cells, frozen panes and sheet tabs, editing that writes back only changed cells; Word page view (read-only) with "Open in Pages / Word" |
 | SQLite and archives | Read-only tables, views, schema and ad-hoc SQL; zip, tar.gz, 7z, rar, jar, apk, whl, deb, iso listings with single-entry extraction |
-| Terminal | Login shell in a bottom panel or a tab; ANSI 16-color, 256-color and truecolor; mouse reporting, bracketed paste, IME input, clickable URLs; sessions survive moving between panel and tab |
+| Terminal | Login shell in a bottom panel or a tab; ANSI 16-color, 256-color and truecolor; mouse reporting, bracketed paste, IME input; ⌘-click opens a web address or a file path (`file:line:col` from a compiler opens at that line); files dropped or pasted in type as quoted paths; ⌘K clears; sessions survive moving between panel and tab |
 | Split view | Up to three editor columns and three terminal columns, each with its own tab strip; drag tabs to split, merge or reorder without losing documents or terminal state |
 | Floating workspace | Global shortcut (default ⇧⌘E), its own folders, tree, tabs and drafts; editing with auto-save; images and PDFs; files moved in from the main window's tree or tabs; optional hide on losing focus |
-| Workspace | File tree that follows outside changes, multi-selection and batch operations, drag and drop, Quick Open (⌘P), workspace search with regex and include/exclude scopes, untitled drafts, session restore, light/dark/system appearance, auto-save |
+| Workspace | File tree that follows outside changes, multi-selection and batch operations; drag to move (⌥ copies), drop from Finder to copy in, ⌘C / ⌘V, Duplicate; Open in Terminal, Copy Relative Path, Reveal in File Tree from a tab; tabs follow files renamed or moved by other apps; same-name tabs show the folders that tell them apart; Quick Open (⌘P), workspace search with regex and include/exclude scopes, untitled drafts, session restore, light/dark/system appearance, auto-save |
 | Languages | English and Simplified Chinese, chosen from the system language |
 
 ## Installation
