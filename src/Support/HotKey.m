@@ -78,7 +78,6 @@ static BOOL parse(NSString *s, uint32_t *code, uint32_t *carbonMods, NSEventModi
 @implementation FTHotKey {
     void (^_handler)(void);
     EventHotKeyRef _ref;
-    EventHandlerRef _eventHandler;
     uint32_t _id;
 }
 
@@ -100,19 +99,30 @@ static OSStatus hotKeyPressed(EventHandlerCallRef call, EventRef event, void *ct
     return noErr;
 }
 
+// One handler for the whole process, installed once and never removed; each press is routed to its
+// hot key by id. Each hot key used to install (and on dealloc remove) its own. When the launch
+// registration handed over to the floating panel on first use and was released, removing its
+// handler left the panel's presses unanswered (eventNotHandledErr) although the panel's own was
+// still installed — the shortcut worked once and never again.
+static void installHandlerOnce(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        EventTypeSpec spec = {kEventClassKeyboard, kEventHotKeyPressed};
+        InstallApplicationEventHandler(&hotKeyPressed, 1, &spec, NULL, NULL);
+    });
+}
+
 - (instancetype)initWithHandler:(void (^)(void))handler {
     if (!(self = [super init])) return nil;
     _handler = [handler copy];
     _id = gNextID++;
     [registry() setObject:self forKey:@(_id)];
-    EventTypeSpec spec = {kEventClassKeyboard, kEventHotKeyPressed};
-    InstallApplicationEventHandler(&hotKeyPressed, 1, &spec, NULL, &_eventHandler);
+    installHandlerOnce();
     return self;
 }
 
 - (void)dealloc {
     [self unregister];
-    if (_eventHandler) RemoveEventHandler(_eventHandler);
     [registry() removeObjectForKey:@(_id)];
 }
 
