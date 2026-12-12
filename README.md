@@ -59,7 +59,7 @@ Measured on the same workspace with the same files; median of three runs. Memory
 Press **⇧⌘E** from any app and a small always-on-top panel appears with its own folder, file tree and tabs; press it again (or Esc) and it is gone, with focus back where you were.
 
 - Several folders, switched from the panel's header; tabs and position are kept across launches.
-- Edit like the main window — auto-save, ⌘N drafts saved only when you choose, new / rename / trash in its tree.
+- Edit like the main window — auto-save, ⌘N drafts saved only when you choose; in its tree, new / rename / trash, drag to move (⌥ copies), Finder drops and ⌘C / ⌘V.
 - Source or rendered view per file; task boxes can be ticked right in the preview.
 - Optionally hides as soon as you click elsewhere. The shortcut is configurable in Settings.
 
@@ -97,8 +97,8 @@ Up to three editor columns and three terminal columns, each with its own tabs. D
 | SQLite and archives | Read-only tables, views, schema and ad-hoc SQL; zip, tar.gz, 7z, rar, jar, apk, whl, deb, iso listings with single-entry extraction |
 | Terminal | Login shell in a bottom panel or a tab; ANSI 16-color, 256-color and truecolor; mouse reporting, bracketed paste, IME input; ⌘-click opens a web address or a file path (`file:line:col` from a compiler opens at that line); files dropped or pasted in type as quoted paths; ⌘K clears; sessions survive moving between panel and tab |
 | Split view | Up to three editor columns and three terminal columns, each with its own tab strip; drag tabs to split, merge or reorder without losing documents or terminal state |
-| Floating workspace | Global shortcut (default ⇧⌘E), its own folders, tree, tabs and drafts; editing with auto-save; images and PDFs; files moved in from the main window's tree or tabs; optional hide on losing focus |
-| Workspace | File tree that follows outside changes, multi-selection and batch operations; drag to move (⌥ copies), drop from Finder to copy in, ⌘C / ⌘V, Duplicate; Open in Terminal, Copy Relative Path, Reveal in File Tree from a tab; tabs follow files renamed or moved by other apps; same-name tabs show the folders that tell them apart; Quick Open (⌘P), workspace search with regex and include/exclude scopes, untitled drafts, session restore, light/dark/system appearance, auto-save |
+| Floating workspace | Global shortcut (default ⇧⌘E), its own folders, tree, tabs and drafts; editing with auto-save; images and PDFs; its tree takes drags, Finder drops and ⌘C / ⌘V; files moved in from the main window's tree or tabs; optional hide on losing focus |
+| Workspace | File tree that follows outside changes, multi-selection and batch operations; drag to move (⌥ copies), drop from Finder to copy in, ⌘C / ⌘V, Duplicate; Open in Terminal, Copy Relative Path, Reveal in File Tree from a tab; tabs follow files renamed or moved by other apps; same-name tabs show the folders that tell them apart; files dropped elsewhere on the window open; Quick Open (⌘P), workspace search with regex and include/exclude scopes, untitled drafts, session restore, light/dark/system appearance, auto-save |
 | Languages | English and Simplified Chinese, chosen from the system language |
 
 ## Installation
@@ -148,7 +148,7 @@ Each file opens in the view that suits it. **View → Preview** (⇧⌘V), **Sid
 
 **Columns.** ⌘\\ splits the editor and ⌃1 / ⌃2 / ⌃3 focus a column. Double-click a tab, or press ⌃⌘M, to let the focused column take most of the width; dragging a divider sets the widths by hand.
 
-**Terminal.** ⌃\` shows or hides the terminal panel, ⌥⌘T opens a new terminal, and **File → Open Terminal Here** starts one in the selected folder. In a focused terminal, control keys such as ⌃C, ⌃R and ⌃G go to the shell; ⌘C copies a selection.
+**Terminal.** ⌃\` shows or hides the terminal panel, ⌥⌘T opens a new terminal, and **View → Open Terminal Here** (or **Open in Terminal** on a file, folder or tab) starts one in that folder. In a focused terminal, control keys such as ⌃C, ⌃R and ⌃G go to the shell; ⌘C copies a selection.
 
 ### Keyboard shortcuts
 
@@ -171,7 +171,7 @@ Each file opens in the view that suits it. **View → Preview** (⇧⌘V), **Sid
 | Show hidden files | ⇧⌘. | Zoom in / out / reset | ⌘= / ⌘- / ⌘0 |
 | Open as text / hex | ⌥⌘1 / ⌥⌘2 | Settings | ⌘, |
 
-Inside the floating workspace: ⌘N new draft, ⌘S save, ⌘W close tab, ⌃⇥ next tab, ⇧⌘V source / preview, ⌘B sidebar, ⌘[ / ⌘] back / forward, Esc hide.
+Inside the floating workspace: ⌘N new draft, ⇧⌘N new folder, ⌘S save, ⌥⌘S save all, ⌘W close tab, ⌃⇥ or ⇧⌘] / ⇧⌘[ next / previous tab, ⇧⌘V source / preview, ⌘B sidebar, ⌘[ / ⌘] back / forward, Esc hide.
 
 ## Configuration
 

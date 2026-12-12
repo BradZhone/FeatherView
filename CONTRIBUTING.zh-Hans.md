@@ -14,7 +14,8 @@
 ```bash
 make            # 构建 build/FeatherView.app（本机架构，ad-hoc 签名）
 make run        # 构建，并以当前目录作为工作区打开
-make test       # 本地化检查、逻辑测试、Markdown 测试、真实视图测试
+make test       # 本地化检查与全部十个测试程序（逻辑、Markdown、终端内核、AppKit 测试）
+FEATHER_TEST_SCREEN=DELL make test   # 同上，但测试窗口显示在该显示器上，而不是内置屏幕
 make sanitize   # 在 AddressSanitizer 和 UndefinedBehaviorSanitizer 下运行上述测试
 make analyze    # clang 静态分析，有任何警告即失败
 make install    # 安装到 /Applications（不可写时安装到 ~/Applications）
@@ -25,7 +26,7 @@ scripts/bench.sh 3 20 > results.tsv   # 与 VS Code、Zed、Chrome 的资源占�
 ## 开发约定
 
 - **代码风格**：与周围代码保持一致，包括 ARC、四空格缩进、以 `static` C 函数处理纯计算；注释只用于说明代码本身无法表达的约束。
-- **测试**：每项新功能和修复都应附带测试。界面相关的行为放在 `tests/editor_tests.m` 中，通过离屏窗口驱动真实视图；纯逻辑放在 `tests/tests.m` 中。
+- **测试**：每项新功能和修复都应附带测试。界面相关的行为放在对应领域的 AppKit 测试中——`tests/editor_tests.m`（视图与查看器，离屏窗口）、`editing_tests.m`、`file_tree_tests.m`、`tab_drag_tests.m`、`float_panel_tests.m`、`terminal_input_tests.m`、`session_lifecycle_tests.m`，拿不准时放在 `editor_tests.m`；纯逻辑放在 `tests/tests.m` 中。
 - **用户数据**：测试不得触及用户的真实数据。剪贴板使用 `[NSPasteboard pasteboardWithUniqueName]` 而非通用剪贴板，删除操作使用可注入的回收站处理器而非真实废纸篓，文件放在临时目录中。伪造的应用包使用 `.testapp` 扩展名，因为 Launch Services 会自动注册 `.app` 包。
 - **默认打开方式**：FeatherView 不得自行成为任何文件类型的默认应用。`Info.plist` 中的所有文档类型必须使用 `LSHandlerRank None`；该列表由 `scripts/gen_doc_types.py` 生成，并由测试检查。
 - **内存**：使用 `footprint`（`phys_footprint`，即活动监视器的“内存”列）衡量内存，而不是 RSS。
