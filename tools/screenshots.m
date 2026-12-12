@@ -290,7 +290,7 @@ static NSBitmapImageRep *socialCard(NSBitmapImageRep *window, NSBitmapImageRep *
         [@"A 4 MB native macOS workspace\nfor reading and quick edits." drawInRect:NSMakeRect(64, 220, 520, 90) withAttributes:body];
         NSDictionary *small = @{NSFontAttributeName: [NSFont systemFontOfSize:20 weight:NSFontWeightMedium],
                                 NSForegroundColorAttributeName: [NSColor colorWithSRGBRed:0.55 green:0.72 blue:1 alpha:1], NSParagraphStyleAttributeName: ps};
-        [@"Markdown · HTML · CSV · JSON · PDF\nSQLite · Terminal · Floating notes\n~22 MB of memory · no dependencies" drawInRect:NSMakeRect(64, 70, 520, 120) withAttributes:small];
+        [@"Markdown · HTML · CSV · JSON · PDF\nSQLite · Terminal · Floating notes\n25–70 MB of memory · no dependencies" drawInRect:NSMakeRect(64, 70, 520, 120) withAttributes:small];
     });
 }
 
