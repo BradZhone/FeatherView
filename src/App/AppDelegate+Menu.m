@@ -107,7 +107,7 @@ static __weak NSResponder *gFocusOverride;
                     item(FTL(@"Rotate Left"), @selector(rotateLeftAction:), nil, 0),
                     item(FTL(@"Rotate Right"), @selector(rotateRightAction:), nil, 0),
                     NSMenuItem.separatorItem,
-                    item(FTL(@"PDF Thumbnails"), @selector(togglePDFThumbsAction:), @"t", C | O),
+                    item(FTL(@"PDF Thumbnails"), @selector(togglePDFThumbsAction:), @"p", C | O),   // ⌥⌘T is New Terminal
                     item(FTL(@"PDF Two Pages"), @selector(togglePDFTwoPagesAction:), nil, 0),
                     NSMenuItem.separatorItem,
                     item(FTL(@"Split Editor"), @selector(splitEditor:), @"\\", C),

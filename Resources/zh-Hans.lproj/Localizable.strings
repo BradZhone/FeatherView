@@ -382,7 +382,7 @@
 "The folder the floating workspace shows" = "浮窗工作区显示的文件夹";
 "Theme:" = "主题：";
 "This document has never been saved. Its contents will be lost if you don’t save it." = "这是新建的文档，还没有存成文件。不保存的话内容会丢失。";
-"Thumbnails (⌥⌘T)" = "缩略图（⌥⌘T）";
+"Thumbnails (⌥⌘P)" = "缩略图（⌥⌘P）";
 "Toggle with ⌥⌘Z. Files over 1 million lines or 32 MB are not wrapped." = "也可以用 ⌥⌘Z 切换。超过 100 万行或 32 MB 的文件不换行。";
 "Too many nodes (more than 2 million)" = "节点太多（超过 200 万）";
 "Took %.2f s%@%@" = "用时 %.2f 秒%@%@";

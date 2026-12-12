@@ -361,6 +361,49 @@ static void sidebarShortcut(AppDelegate *app) {
 // Every nil-target menu action the delegate implements must be unique to it. If AppKit also
 // implements the selector, the window or a view answers first and the shortcut silently does
 // nothing — which is exactly how ⌘B was broken by being named toggleSidebar:.
+// Two menu items asking for the same key equivalent: AppKit keeps it on the first one only. ⌥⌘T was
+// both PDF Thumbnails and New Terminal, and New Terminal came out of the menu with no shortcut at
+// all. So the documented shortcuts are checked on the items themselves, then for duplicates.
+static void shortcutsAreUnique(void) {
+    const NSEventModifierFlags C = NSEventModifierFlagCommand, O = NSEventModifierFlagOption;
+    struct { SEL action; NSString *key; NSEventModifierFlags mods; } documented[] = {
+        {@selector(newTerminal:), @"t", C | O}, {NSSelectorFromString(@"togglePDFThumbsAction:"), @"p", C | O},
+        {NSSelectorFromString(@"quickOpen:"), @"p", C}, {NSSelectorFromString(@"splitEditor:"), @"\\", C},
+        {NSSelectorFromString(@"newFile:"), @"n", C | O},
+    };
+    for (size_t i = 0; i < sizeof documented / sizeof *documented; i++) {
+        NSMenuItem *found = nil;
+        NSMutableArray<NSMenu *> *stack = [NSMutableArray arrayWithObject:NSApp.mainMenu];
+        while (stack.count && !found) {
+            NSMenu *m = stack.lastObject; [stack removeLastObject];
+            for (NSMenuItem *mi in m.itemArray) { if (mi.submenu) [stack addObject:mi.submenu]; if (mi.action == documented[i].action && !mi.hidden) found = mi; }
+        }
+        NSEventModifierFlags f = found.keyEquivalentModifierMask & (C | O | NSEventModifierFlagControl | NSEventModifierFlagShift);
+        CHECK(found && [found.keyEquivalent isEqualToString:documented[i].key] && f == documented[i].mods,
+              "“%s” carries its documented shortcut (key “%s”)", found.title.UTF8String ?: NSStringFromSelector(documented[i].action).UTF8String,
+              found.keyEquivalent.UTF8String ?: "");
+    }
+    NSMutableDictionary<NSString *, NSString *> *seen = [NSMutableDictionary dictionary];
+    NSMutableArray<NSMenu *> *menus = [NSMutableArray arrayWithObject:NSApp.mainMenu];
+    NSUInteger n = 0;
+    while (menus.count) {
+        NSMenu *m = menus.lastObject; [menus removeLastObject];
+        for (NSMenuItem *mi in m.itemArray) {
+            if (mi.submenu) [menus addObject:mi.submenu];
+            if (!mi.keyEquivalent.length || mi.isAlternate) continue;
+            NSEventModifierFlags f = mi.keyEquivalentModifierMask & (NSEventModifierFlagCommand | NSEventModifierFlagOption |
+                                                                      NSEventModifierFlagControl | NSEventModifierFlagShift);
+            NSString *key = mi.keyEquivalent;
+            if (![key isEqualToString:key.lowercaseString]) { key = key.lowercaseString; f |= NSEventModifierFlagShift; }
+            NSString *k = [NSString stringWithFormat:@"%@-%lu", key, (unsigned long)f];
+            CHECK(!seen[k], "“%s” and “%s” share a shortcut", seen[k].UTF8String ?: "", mi.title.UTF8String);
+            seen[k] = mi.title;
+            n++;
+        }
+    }
+    CHECK(n > 40, "the menus carry their shortcuts (%lu)", (unsigned long)n);
+}
+
 static void menuActionsAreOurs(AppDelegate *app) {
     NSArray *appKitOwns = @[@"terminate:", @"hide:", @"orderFrontStandardAboutPanel:", @"arrangeInFront:",
                             @"performMiniaturize:", @"performZoom:", @"performClose:", @"toggleFullScreen:",
@@ -823,6 +866,7 @@ int main(void) {
             folderControls(app, workspace);
             sidebarControls(app);
             menuActionsAreOurs(app);
+            shortcutsAreUnique();
             shortcutsSurvived();
             sidebarShortcut(app);
             fileOperations(app, root);
