@@ -59,42 +59,43 @@ build/tests: tests/tests.m tests/xlsx_fixture.h $(CORE_SRC)
 	@mkdir -p build
 	clang $(CFLAGS) -framework Foundation -framework UniformTypeIdentifiers -lz -o $@ tests/tests.m $(CORE_SRC)
 
-build/editor_tests: tests/editor_tests.m tests/xlsx_fixture.h $(LIB_SRC) $(HDR)
+build/editor_tests: tests/editor_tests.m tests/test_screen.m tests/xlsx_fixture.h $(LIB_SRC) $(HDR)
 	@mkdir -p build
-	clang $(CFLAGS) $(FRAMEWORKS) -o $@ tests/editor_tests.m $(LIB_SRC)
+	clang $(CFLAGS) $(FRAMEWORKS) -o $@ tests/editor_tests.m tests/test_screen.m $(LIB_SRC)
 
 build/terminal_tests: tests/terminal_tests.m $(CORE_SRC)
 	@mkdir -p build
 	clang $(CFLAGS) -framework Foundation -framework UniformTypeIdentifiers -lz -o $@ tests/terminal_tests.m $(CORE_SRC)
 
-build/editing_tests: tests/editing_tests.m $(LIB_SRC) $(HDR)
+build/editing_tests: tests/editing_tests.m tests/test_screen.m $(LIB_SRC) $(HDR)
 	@mkdir -p build
-	clang $(CFLAGS) $(FRAMEWORKS) -o $@ tests/editing_tests.m $(LIB_SRC)
+	clang $(CFLAGS) $(FRAMEWORKS) -o $@ tests/editing_tests.m tests/test_screen.m $(LIB_SRC)
 
-build/session_lifecycle_tests: tests/session_lifecycle_tests.m $(LIB_SRC) $(HDR)
+build/session_lifecycle_tests: tests/session_lifecycle_tests.m tests/test_screen.m $(LIB_SRC) $(HDR)
 	@mkdir -p build
-	clang $(CFLAGS) $(FRAMEWORKS) -o $@ tests/session_lifecycle_tests.m $(LIB_SRC)
+	clang $(CFLAGS) $(FRAMEWORKS) -o $@ tests/session_lifecycle_tests.m tests/test_screen.m $(LIB_SRC)
 
-build/terminal_input_tests: tests/terminal_input_tests.m $(LIB_SRC) $(HDR)
+build/terminal_input_tests: tests/terminal_input_tests.m tests/test_screen.m $(LIB_SRC) $(HDR)
 	@mkdir -p build
-	clang $(CFLAGS) $(FRAMEWORKS) -o $@ tests/terminal_input_tests.m $(LIB_SRC)
+	clang $(CFLAGS) $(FRAMEWORKS) -o $@ tests/terminal_input_tests.m tests/test_screen.m $(LIB_SRC)
 
-build/file_tree_tests: tests/file_tree_tests.m $(LIB_SRC) $(HDR)
+build/file_tree_tests: tests/file_tree_tests.m tests/test_screen.m $(LIB_SRC) $(HDR)
 	@mkdir -p build
-	clang $(CFLAGS) $(FRAMEWORKS) -o $@ tests/file_tree_tests.m $(LIB_SRC)
+	clang $(CFLAGS) $(FRAMEWORKS) -o $@ tests/file_tree_tests.m tests/test_screen.m $(LIB_SRC)
 
-build/tab_drag_tests: tests/tab_drag_tests.m $(LIB_SRC) $(HDR)
+build/tab_drag_tests: tests/tab_drag_tests.m tests/test_screen.m $(LIB_SRC) $(HDR)
 	@mkdir -p build
-	clang $(CFLAGS) $(FRAMEWORKS) -o $@ tests/tab_drag_tests.m $(LIB_SRC)
+	clang $(CFLAGS) $(FRAMEWORKS) -o $@ tests/tab_drag_tests.m tests/test_screen.m $(LIB_SRC)
 
-build/float_panel_tests: tests/float_panel_tests.m $(LIB_SRC) $(HDR)
+build/float_panel_tests: tests/float_panel_tests.m tests/test_screen.m $(LIB_SRC) $(HDR)
 	@mkdir -p build
-	clang $(CFLAGS) $(FRAMEWORKS) -o $@ tests/float_panel_tests.m $(LIB_SRC)
+	clang $(CFLAGS) $(FRAMEWORKS) -o $@ tests/float_panel_tests.m tests/test_screen.m $(LIB_SRC)
 
 build/markdown_tests: tests/markdown_tests.m $(MD_SRC) src/Preview/Markdown.h
 	@mkdir -p build
 	clang $(CFLAGS) -framework Foundation -o $@ tests/markdown_tests.m $(MD_SRC)
 
+# FEATHER_TEST_SCREEN=<display name> shows test windows there instead of the built-in display.
 # Each test process gets private defaults, shell configuration and PID records. AppDelegate tests
 # must never sweep real user terminals, even while the installed app stays open.
 TEST_RUN = bash -c 'set -e; d=$$(mktemp -d "$${TMPDIR:-/tmp}/feather-tests.XXXXXX"); trap "rm -rf -- \"$$d\"" EXIT; CFFIXED_USER_HOME="$$d" FEATHERVIEW_TERMINAL_PIDS_DIR="$$d/pids" ZDOTDIR="$$d" SHELL=/bin/sh "$$@"' --
@@ -119,13 +120,13 @@ sanitize:
 	clang $(filter-out -O2,$(CFLAGS)) $(SAN) -framework Foundation -framework UniformTypeIdentifiers -lz -o build/san/tests tests/tests.m $(CORE_SRC)
 	clang $(filter-out -O2,$(CFLAGS)) $(SAN) -framework Foundation -framework UniformTypeIdentifiers -lz -o build/san/terminal_tests tests/terminal_tests.m $(CORE_SRC)
 	clang $(filter-out -O2,$(CFLAGS)) $(SAN) -framework Foundation -o build/san/markdown_tests tests/markdown_tests.m $(MD_SRC)
-	clang $(filter-out -O2,$(CFLAGS)) $(SAN) $(FRAMEWORKS) -o build/san/editor_tests tests/editor_tests.m $(LIB_SRC)
-	clang $(filter-out -O2,$(CFLAGS)) $(SAN) $(FRAMEWORKS) -o build/san/editing_tests tests/editing_tests.m $(LIB_SRC)
-	clang $(filter-out -O2,$(CFLAGS)) $(SAN) $(FRAMEWORKS) -o build/san/session_lifecycle_tests tests/session_lifecycle_tests.m $(LIB_SRC)
-	clang $(filter-out -O2,$(CFLAGS)) $(SAN) $(FRAMEWORKS) -o build/san/terminal_input_tests tests/terminal_input_tests.m $(LIB_SRC)
-	clang $(filter-out -O2,$(CFLAGS)) $(SAN) $(FRAMEWORKS) -o build/san/file_tree_tests tests/file_tree_tests.m $(LIB_SRC)
-	clang $(filter-out -O2,$(CFLAGS)) $(SAN) $(FRAMEWORKS) -o build/san/tab_drag_tests tests/tab_drag_tests.m $(LIB_SRC)
-	clang $(filter-out -O2,$(CFLAGS)) $(SAN) $(FRAMEWORKS) -o build/san/float_panel_tests tests/float_panel_tests.m $(LIB_SRC)
+	clang $(filter-out -O2,$(CFLAGS)) $(SAN) $(FRAMEWORKS) -o build/san/editor_tests tests/editor_tests.m tests/test_screen.m $(LIB_SRC)
+	clang $(filter-out -O2,$(CFLAGS)) $(SAN) $(FRAMEWORKS) -o build/san/editing_tests tests/editing_tests.m tests/test_screen.m $(LIB_SRC)
+	clang $(filter-out -O2,$(CFLAGS)) $(SAN) $(FRAMEWORKS) -o build/san/session_lifecycle_tests tests/session_lifecycle_tests.m tests/test_screen.m $(LIB_SRC)
+	clang $(filter-out -O2,$(CFLAGS)) $(SAN) $(FRAMEWORKS) -o build/san/terminal_input_tests tests/terminal_input_tests.m tests/test_screen.m $(LIB_SRC)
+	clang $(filter-out -O2,$(CFLAGS)) $(SAN) $(FRAMEWORKS) -o build/san/file_tree_tests tests/file_tree_tests.m tests/test_screen.m $(LIB_SRC)
+	clang $(filter-out -O2,$(CFLAGS)) $(SAN) $(FRAMEWORKS) -o build/san/tab_drag_tests tests/tab_drag_tests.m tests/test_screen.m $(LIB_SRC)
+	clang $(filter-out -O2,$(CFLAGS)) $(SAN) $(FRAMEWORKS) -o build/san/float_panel_tests tests/float_panel_tests.m tests/test_screen.m $(LIB_SRC)
 
 	$(TEST_RUN) ./build/san/tests
 	$(TEST_RUN) ./build/san/terminal_tests

@@ -14,6 +14,7 @@ static NSString *errnoMessage(int e) {
         case ENOENT: return FTL(@"The file doesn’t exist");
         case EROFS: return FTL(@"The disk is read-only");
         case ENOSPC: return FTL(@"Not enough disk space");
+        case EXDEV: return FTL(@"Can’t move to another disk; hold Option to copy");
         default: return @(strerror(e));
     }
 }
@@ -52,10 +53,79 @@ NSString *FORename(NSString *from, NSString *to) {
     return renamex_np(a, b, RENAME_EXCL) == 0 ? nil : errnoMessage(errno);
 }
 
+NSString *FOCopy(NSString *from, NSString *to) {
+    struct stat st;
+    if (lstat(from.fileSystemRepresentation, &st) != 0) return errnoMessage(errno);
+    if (lstat(to.fileSystemRepresentation, &st) == 0) return errnoMessage(EEXIST);
+    if (FOPathIsWithin(to, from)) return FTL(@"A folder can’t be copied into itself");
+    copyfile_flags_t f = COPYFILE_ALL | COPYFILE_RECURSIVE | COPYFILE_CLONE | COPYFILE_EXCL | COPYFILE_NOFOLLOW_SRC;
+    if (copyfile(from.fileSystemRepresentation, to.fileSystemRepresentation, NULL, f) == 0) return nil;
+    int e = errno;
+    // Nothing was at `to` before (checked above), so whatever is there now is this copy's remains.
+    [NSFileManager.defaultManager removeItemAtPath:to error:nil];
+    return errnoMessage(e);
+}
+
+NSString *FODuplicateName(NSString *path) {
+    NSString *dir = path.stringByDeletingLastPathComponent, *name = path.lastPathComponent;
+    BOOL isDir = NO;
+    [NSFileManager.defaultManager fileExistsAtPath:path isDirectory:&isDir];
+    NSString *ext = isDir ? @"" : name.pathExtension;
+    NSString *base = ext.length ? name.stringByDeletingPathExtension : name;
+    for (NSUInteger i = 1; ; i++) {
+        NSString *n = i == 1 ? [NSString stringWithFormat:FTL(@"%@ copy"), base] : [NSString stringWithFormat:FTL(@"%@ copy %lu"), base, (unsigned long)i];
+        if (ext.length) n = [n stringByAppendingPathExtension:ext];
+        NSString *p = [dir stringByAppendingPathComponent:n];
+        struct stat st;
+        if (lstat(p.fileSystemRepresentation, &st) != 0) return p;
+    }
+}
+
 NSString *FOTrash(NSString *path) {
     NSError *e = nil;
     if ([NSFileManager.defaultManager trashItemAtURL:[NSURL fileURLWithPath:path] resultingItemURL:nil error:&e]) return nil;
     return e.localizedDescription ?: FTL(@"Couldn’t Move to Trash");
+}
+
+NSDictionary<NSString *, NSString *> *FODistinguishingFolders(NSArray<NSString *> *paths) {
+    NSMutableDictionary<NSString *, NSMutableArray<NSString *> *> *byName = [NSMutableDictionary dictionary];
+    for (NSString *p in [NSOrderedSet orderedSetWithArray:paths]) {
+        if (!p.length) continue;
+        NSString *n = p.lastPathComponent;
+        if (!byName[n]) byName[n] = [NSMutableArray array];
+        [byName[n] addObject:p];
+    }
+    NSMutableDictionary *out = [NSMutableDictionary dictionary];
+    for (NSArray<NSString *> *group in byName.allValues) {
+        if (group.count < 2) continue;
+        NSMutableArray<NSArray *> *dirs = [NSMutableArray array];       // parent components, innermost first
+        NSUInteger longest = 0;
+        for (NSString *p in group) {
+            NSArray *c = [[p.stringByDeletingLastPathComponent pathComponents] reverseObjectEnumerator].allObjects;
+            [dirs addObject:c];
+            longest = MAX(longest, c.count);
+        }
+        // Each path takes as many folders as it needs to differ from every other one in its group.
+        for (NSUInteger i = 0; i < group.count; i++) {
+            NSUInteger depth = 1;
+            for (; depth < longest; depth++) {
+                NSArray *mine = [dirs[i] subarrayWithRange:NSMakeRange(0, MIN(depth, [dirs[i] count]))];
+                BOOL clash = NO;
+                for (NSUInteger j = 0; j < group.count && !clash; j++) {
+                    if (j == i) continue;
+                    NSArray *theirs = [dirs[j] subarrayWithRange:NSMakeRange(0, MIN(depth, [dirs[j] count]))];
+                    clash = [mine isEqualToArray:theirs];
+                }
+                if (!clash) break;
+            }
+            NSArray *take = [dirs[i] subarrayWithRange:NSMakeRange(0, MIN(depth, [dirs[i] count]))];
+            NSString *s = [NSString pathWithComponents:take.reverseObjectEnumerator.allObjects];
+            if ([s hasPrefix:@"//"]) s = [s substringFromIndex:1];
+            if (take.count < [dirs[i] count] && take.count > 1) s = [@"…/" stringByAppendingString:s];
+            out[group[i]] = s;
+        }
+    }
+    return out;
 }
 
 BOOL FOPathIsWithin(NSString *path, NSString *base) {

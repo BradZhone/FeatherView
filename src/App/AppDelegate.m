@@ -178,6 +178,14 @@ static const CGFloat kSidebarW = 260;
         AppDelegate *me = weakSelf;
         [me->_content checkExternalChanges];
     };
+    _float.onMoved = ^(NSString *from, NSString *to) {
+        AppDelegate *me = weakSelf;
+        if (!me) return;
+        [me->_content pathMoved:from to:to];
+        [me->_tree reload];
+        [me->_search fileSystemChanged];
+        [me updateTitle];
+    };
     // Its tabs from the last session, now that its callbacks are in place. Done here rather than in
     // the panel's own init so a restored file the panel can't show still has somewhere to go.
     [_float restoreTabs];
@@ -364,6 +372,14 @@ static const CGFloat kSidebarW = 260;
     [_welcome reloadWithRoot:root recent:self.recentRoots];
 }
 
+// From a search hit or a tab: the Files tab comes up (even from Search), the file is selected and
+// the tree takes the keyboard, so arrow keys continue from there.
+- (void)revealInFileTree:(NSString *)path {
+    [self showSidebarTab:0];
+    [_tree revealPath:path];
+    [_win makeFirstResponder:_outline];
+}
+
 - (void)showSidebarTab:(NSInteger)tab {
     _tabs.selectedSegment = tab;
     _treeScroll.hidden = tab != 0;
@@ -519,6 +535,9 @@ static const CGFloat kSidebarW = 260;
         BOOL viaKeyboard = NSApp.currentEvent.type == NSEventTypeKeyDown;
         [me->_content openPath:p preview:!pinned focus:pinned && !viaKeyboard];
     };
+    _tree.onDrop = ^BOOL(NSArray<NSString *> *paths, NSString *folder, BOOL copy) {
+        return [weakSelf dropPaths:paths into:folder copy:copy];
+    };
     _content.onStateChange = ^{ [weakSelf updateTitle]; };
     // The sidebar lives outside the content view, so it has to be hidden from here; the state it
     // had is restored on the way out, including a sidebar that was already collapsed.
@@ -555,6 +574,16 @@ static const CGFloat kSidebarW = 260;
         [me.floatPanel openFile:p];
         [me.floatPanel show];
     };
+    _content.onRevealInTree = ^(NSString *p) {
+        AppDelegate *me = weakSelf;
+        if (!me) return;
+        [me revealInFileTree:p];
+    };
+    _content.onFollowedMove = ^(NSString *p) { [weakSelf updateTitle]; };
+    _content.relativePathFor = ^NSString *(NSString *p) {
+        AppDelegate *me = weakSelf;
+        return p ? [me relativePaths:@[p]].firstObject : nil;
+    };
     _search.onOpen = ^(SearchHit *hit, BOOL focusEditor) {
         AppDelegate *me = weakSelf;
         if (!me) return;
@@ -566,12 +595,7 @@ static const CGFloat kSidebarW = 260;
         if (!me) return;
         [me->_content openPath:p preview:!focusEditor focus:focusEditor];
     };
-    _search.onReveal = ^(NSString *p) {
-        AppDelegate *me = weakSelf;
-        [me showSidebarTab:0];
-        [me->_tree revealPath:p];
-        [me->_win makeFirstResponder:me->_outline];
-    };
+    _search.onReveal = ^(NSString *p) { [weakSelf revealInFileTree:p]; };
     [self showSidebarTab:0];
 
     // Give both panes their final widths before the split view sees them; otherwise the

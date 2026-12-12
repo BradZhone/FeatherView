@@ -4,6 +4,31 @@
 
 All notable changes to FeatherView are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/). Before 1.0, minor versions may contain incompatible changes.
 
+## [Unreleased]
+
+### Added
+
+- **File tree.** Drag files and folders onto another folder to move them, with open tabs (and unsaved edits) following; hold ⌥ to copy instead. Files dropped from Finder are copied in. ⌘C puts the selected files on the pasteboard and ⌘V copies files into the selected folder. New context-menu items: **Open in Terminal**, **Open with Default App**, **Copy Relative Path** and **Duplicate** ("name copy", as in Finder). Nothing is ever overwritten; a name already taken is reported. Dragging out of the tree to Finder or another app copies, never moves.
+- **Tabs.** The context menu adds **Reveal in File Tree**, **Open in Terminal** and **Copy Relative Path**.
+- **Terminal links.** ⌘-click opens a web address, or a file path in the output (relative to the shell's directory) in a tab; `file:12:5` from a compiler opens at that line and column; a workspace folder is shown in the tree. Links are underlined while ⌘ is held. This also works in programs that take the mouse, such as vim or less.
+- **Terminal.** Files dropped onto a terminal, or pasted after copying them in Finder or the tree, are typed as shell-quoted paths. ⌘K clears the screen and scrollback.
+
+### Changed
+
+- A Finder file dropped onto the file tree is now copied into the folder under the pointer; dropped elsewhere in the window it still opens.
+- Renaming in the main window's tree also updates tabs open in the floating workspace.
+- A plain click in a terminal no longer opens a link; it only places the selection. Use ⌘-click.
+- A tab follows its file when another app, a shell or Finder renames or moves it (on the same disk), instead of showing it as deleted. A file moved to the Trash still reads as deleted.
+- Tabs of files with the same name show the shortest run of folders that tells them apart (`…/a/x` and `…/b/x`), not just the parent folder.
+- The floating workspace's file tree takes drags, Finder drops and ⌘C / ⌘V like the main window's.
+
+### Fixed
+
+- The floating workspace's shortcut worked once after launch and then never again (since 1.0.1). The launch-time registration's event handler was removed when it handed over to the panel, and later presses went unanswered. One handler now serves every shortcut for the life of the app.
+- With “hide when inactive” on, the floating workspace could vanish the instant it appeared: activating the app hands the keyboard back to the main window a moment after the panel shows, and a late deactivation can follow. Within the show these no longer hide it, and the panel takes the keyboard back.
+- Quitting FeatherView no longer asks you to save a ⌘N draft in the floating workspace. Like the main window's untitled tabs, the draft is kept and comes back on the next launch; only real files with unsaved changes are asked about. Closing a draft's tab still asks.
+- PDF Thumbnails moved from ⌥⌘T to ⌥⌘P. Both it and New Terminal asked for ⌥⌘T, and AppKit kept the shortcut on PDF Thumbnails only, so ⌥⌘T never opened a terminal.
+
 ## [1.0.1] — 2026-12-02
 
 ### Changed

@@ -30,6 +30,39 @@
     }
     [super keyDown:e];
 }
+
+- (FileTree *)tree { return [self.dataSource isKindOfClass:FileTree.class] ? (FileTree *)self.dataSource : nil; }
+
+- (void)copy:(id)sender {
+    NSArray<NSString *> *paths = self.tree.selectedPaths;
+    if (!paths.count) return;
+    NSMutableArray *urls = [NSMutableArray array];
+    for (NSString *p in paths) [urls addObject:[NSURL fileURLWithPath:p]];
+    NSPasteboard *pb = self.tree.pasteboard ?: NSPasteboard.generalPasteboard;
+    [pb clearContents];
+    [pb writeObjects:urls];
+}
+
+- (NSArray<NSString *> *)pastedPaths {
+    NSPasteboard *pb = self.tree.pasteboard ?: NSPasteboard.generalPasteboard;
+    NSArray<NSURL *> *urls = [pb readObjectsForClasses:@[NSURL.class] options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}];
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSURL *u in urls) [out addObject:u.path];
+    return out;
+}
+
+- (void)paste:(id)sender {
+    FileTree *t = self.tree;
+    NSArray *paths = self.pastedPaths;
+    if (!t.onDrop || !paths.count) { NSBeep(); return; }
+    t.onDrop(paths, [t folderForPath:t.selectedPath], YES);
+}
+
+- (BOOL)validateMenuItem:(NSMenuItem *)item {
+    if (item.action == @selector(copy:)) return self.numberOfSelectedRows > 0;
+    if (item.action == @selector(paste:)) return self.tree.onDrop && self.pastedPaths.count > 0;
+    return [super validateMenuItem:item];
+}
 @end
 
 @implementation FileTree {
@@ -290,6 +323,69 @@ static NSDictionary<NSString *, NSNumber *> *listFolder(NSString *dirPath, BOOL 
 - (void)doubleClicked:(id)sender {
     FileNode *n = [_ov itemAtRow:_ov.clickedRow];
     if (n && !n.isDir && self.onOpen) self.onOpen(n.path, YES);
+}
+
+#pragma mark Drag and drop
+
+- (void)setOnDrop:(BOOL (^)(NSArray<NSString *> *, NSString *, BOOL))onDrop {
+    _onDrop = [onDrop copy];
+    if (onDrop) [_ov registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
+    else [_ov unregisterDraggedTypes];
+    // Inside the app a drag moves (⌥ copies); to Finder and other apps it only ever copies, so
+    // dropping on the Desktop never takes a file out of the workspace.
+    [_ov setDraggingSourceOperationMask:NSDragOperationMove | NSDragOperationCopy | NSDragOperationGeneric forLocal:YES];
+    [_ov setDraggingSourceOperationMask:NSDragOperationCopy | NSDragOperationGeneric forLocal:NO];
+}
+
+- (NSString *)folderForPath:(NSString *)path {
+    if (!path.length) return _root.path;
+    BOOL dir = NO;
+    if ([NSFileManager.defaultManager fileExistsAtPath:path isDirectory:&dir] && dir) return path;
+    return path.stringByDeletingLastPathComponent;
+}
+
+- (id<NSPasteboardWriting>)outlineView:(NSOutlineView *)ov pasteboardWriterForItem:(FileNode *)item {
+    return [NSURL fileURLWithPath:item.path];
+}
+
+static NSArray<NSString *> *draggedPaths(id<NSDraggingInfo> info) {
+    NSArray<NSURL *> *urls = [info.draggingPasteboard readObjectsForClasses:@[NSURL.class]
+                                                                   options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}];
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSURL *u in urls) [out addObject:u.path.stringByStandardizingPath];
+    return out;
+}
+
+// A drag from this tree moves unless the source only allows copying (⌥ held); anything else copies.
+- (BOOL)dropCopies:(id<NSDraggingInfo>)info {
+    return info.draggingSource != _ov || !(info.draggingSourceOperationMask & NSDragOperationMove);
+}
+
+- (NSDragOperation)outlineView:(NSOutlineView *)ov validateDrop:(id<NSDraggingInfo>)info
+                  proposedItem:(FileNode *)item proposedChildIndex:(NSInteger)index {
+    if (!_onDrop || !_root) return NSDragOperationNone;
+    // Always onto a folder row (or the root), never between rows: the tree is sorted, not ordered.
+    FileNode *target = item;
+    while (target && !target.isDir) target = target.parent;
+    if (target == _root) target = nil;
+    [ov setDropItem:target dropChildIndex:NSOutlineViewDropOnItemIndex];
+    NSString *folder = target ? target.path : _root.path;
+    NSArray<NSString *> *paths = draggedPaths(info);
+    if (!paths.count) return NSDragOperationNone;
+    BOOL copy = [self dropCopies:info];
+    BOOL anyMoves = NO;
+    for (NSString *p in paths) {
+        if (FOPathIsWithin(folder, p)) return NSDragOperationNone;              // a folder into itself
+        if (![p.stringByDeletingLastPathComponent isEqualToString:folder]) anyMoves = YES;
+    }
+    if (!copy && !anyMoves) return NSDragOperationNone;                         // already there
+    return copy ? NSDragOperationCopy : NSDragOperationMove;
+}
+
+- (BOOL)outlineView:(NSOutlineView *)ov acceptDrop:(id<NSDraggingInfo>)info item:(FileNode *)item childIndex:(NSInteger)index {
+    if (!_onDrop) return NO;
+    NSArray<NSString *> *paths = draggedPaths(info);
+    return paths.count && _onDrop(paths, item ? item.path : _root.path, [self dropCopies:info]);
 }
 
 #pragma mark Data source / delegate

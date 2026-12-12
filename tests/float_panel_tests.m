@@ -14,6 +14,7 @@
 #import "ContentController.h"
 #import "SettingsWindow.h"
 #import "ShortcutField.h"
+#import <Carbon/Carbon.h>
 
 // The tree's own action methods are internal to the panel; the test drives them directly.
 @interface FloatPanel (TreeOpsTesting)
@@ -281,7 +282,10 @@ static void persistence(NSString *a, NSString *b) {
     first.folder = a;
     [first show];
     spin(0.3);
-    [first.panel setFrame:NSMakeRect(420, 260, 600, 480) display:YES];
+    // On whichever display the panel came up on (FEATHER_TEST_SCREEN may have put it on another).
+    NSRect vf = (first.panel.screen ?: NSScreen.mainScreen).visibleFrame;
+    NSRect want = NSMakeRect(vf.origin.x + 60, vf.origin.y + 80, 600, 480);
+    [first.panel setFrame:want display:YES];
     first.sidebarVisible = NO;
     first.hidesWhenInactive = YES;
     [first hide];
@@ -292,7 +296,8 @@ static void persistence(NSString *a, NSString *b) {
     // is not checked here: AppKit repositions an on-screen window to fit the screen and cascades it
     // against other open windows, which is the window server's business, not persistence.
     NSString *saved = [NSUserDefaults.standardUserDefaults stringForKey:[@"NSWindow Frame " stringByAppendingString:shared]];
-    CHECK(saved.length && [saved hasPrefix:@"420 260 600 480"],
+    NSString *wantPrefix = [NSString stringWithFormat:@"%.0f %.0f 600 480", want.origin.x, want.origin.y];
+    CHECK(saved.length && [saved hasPrefix:wantPrefix],
           "the position and size are saved (\"%s\")", saved.UTF8String);
 
     FloatPanel *second = panelSharingFrameName(shared);    // stands in for the next launch
@@ -336,6 +341,7 @@ static void hidesWhenInactive(NSString *folder) {
     CHECK(fp.visible, "losing the keyboard leaves it up by default");
 
     fp.hidesWhenInactive = YES;
+    spin(0.5);      // past the show's own focus moves (see shortcutAfterFirstUse)
     [fp windowDidResignKey:[NSNotification notificationWithName:NSWindowDidResignKeyNotification object:fp.panel]];
     spin(0.2);
     CHECK(!fp.visible, "switched on, losing the keyboard hides it");
@@ -1461,8 +1467,11 @@ static void untitledDrafts(NSString *dir) {
     TextEditorView *ed2 = findView(fp, TextEditorView.class);
     [(id<NSTextInputClient>)ed2 insertText:@"survive me" replacementRange:NSMakeRange(NSNotFound, 0)];
     spin(0.1);
-    [fp hide];                 // flushes the draft's backup and persists the tab list
-    spin(0.1);
+    // Quitting (⌘Q, or closing the main window) does not ask about a draft: it is kept, not lost.
+    __block NSUInteger quitAsked = 0;
+    fp.alertHandler = ^NSModalResponse(NSAlert *a) { quitAsked++; return NSAlertThirdButtonReturn; };
+    CHECK(fp.dirty && [fp confirmUnsavedBeforeClosing] && quitAsked == 0, "quitting with a draft goes ahead without asking");
+    fp.alertHandler = nil;
 
     FloatPanel *next = newPanel();        // stands in for the next launch
     next.folder = dir;
@@ -1483,6 +1492,82 @@ static void untitledDrafts(NSString *dir) {
     [ud removeObjectForKey:@"floatActiveTab"];
     [fp hide];
     FTSettings.shared.autoSaveMode = wasAuto;
+}
+
+// What macOS does when a registered hot key is pressed: a kEventHotKeyPressed event, carrying the
+// registration's id, sent through the application's Carbon handlers. Returns whether one took it.
+static BOOL pressHotKey(FTHotKey *hk) {
+    if (!hk.registered) return NO;
+    EventHotKeyID hkid = {.signature = 'ftvw', .id = [[hk valueForKey:@"id"] unsignedIntValue]};
+    EventRef e = NULL;
+    CreateEvent(NULL, kEventClassKeyboard, kEventHotKeyPressed, GetCurrentEventTime(), kEventAttributeNone, &e);
+    SetEventParameter(e, kEventParamDirectObject, typeEventHotKeyID, sizeof hkid, &hkid);
+    OSStatus s = SendEventToEventTarget(e, GetApplicationEventTarget());
+    ReleaseEvent(e);
+    spin(0.3);                       // the handler runs on the next main-queue turn
+    return s == noErr;
+}
+
+// The shortcut from launch: the first press builds the panel and shows it; after it is hidden the
+// same shortcut must keep showing and hiding it (the user's report: it opened once, then never).
+static void shortcutAfterFirstUse(void) {
+    releaseEarlierShortcuts();
+    AppDelegate *app = [AppDelegate new];
+    NSString *was = FTSettings.shared.floatShortcut;
+    FTSettings.shared.floatShortcut = @"⌃⌥⇧F7";
+    [app armFloatShortcut];
+    FloatPanel *fp = nil;
+    // In its own pool, as the app's run loop would: the launch registration must really be gone
+    // afterwards. Kept alive by an undrained pool, it hid the bug this test is for.
+    @autoreleasepool {
+        CHECK(pressHotKey(app->_floatHotKey), "the launch registration takes the first press");
+        fp = app->_float;
+    }
+    spin(0.1);
+    CHECK(app->_floatHotKey == nil, "and hands over to the panel");
+    CHECK(fp && fp.visible, "and it builds and shows the panel");
+    if (fp) [gPanels addObject:fp];
+    FTHotKey *own = [fp valueForKey:@"hotKey"];
+    CHECK(fp.shortcutRegistered && own.registered, "the panel holds the shortcut now (%s)", fp.shortcutProblem.UTF8String ?: "");
+    for (int i = 0; i < 3; i++) {
+        [fp hide];
+        spin(0.2);
+        CHECK(!fp.visible, "hidden (%d)", i);
+        CHECK(pressHotKey(own), "a press after hiding is taken (%d)", i);
+        CHECK(fp.visible, "and shows the panel again (%d)", i);
+        CHECK(pressHotKey(own) && !fp.visible, "pressed again it hides (%d)", i);
+    }
+    [fp hide];
+
+    // With hide-on-blur on: activating the app gives the keyboard back to the window that had it
+    // (the main window) and can report a late deactivation, a moment after the panel came up. Those
+    // belong to the show; the panel used to take them for the reader leaving and vanish at once.
+    fp.hidesWhenInactive = YES;
+    NSWindow *other = [[NSWindow alloc] initWithContentRect:NSMakeRect(100, 100, 300, 200) styleMask:NSWindowStyleMaskTitled
+                                                   backing:NSBackingStoreBuffered defer:NO];
+    other.releasedWhenClosed = NO;
+    // The notifications AppKit sends, posted directly: whether a test process may really move the
+    // key window depends on it being the active app, which a test run does not control.
+    void (^blur)(void) = ^{
+        [(id<NSWindowDelegate>)fp windowDidResignKey:[NSNotification notificationWithName:NSWindowDidResignKeyNotification object:fp.panel]];
+        [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidBecomeKeyNotification object:other];
+        [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidResignActiveNotification object:NSApp];
+    };
+    [fp show];
+    blur();
+    spin(0.2);
+    CHECK(fp.visible, "the main window taking key, or a deactivation, right after showing does not hide it");
+    spin(0.6);                                  // past the show: now it is the reader going elsewhere
+    blur();
+    spin(0.2);
+    CHECK(!fp.visible, "later, another window taking key hides it as before");
+    [fp show];
+    spin(0.8);
+    [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidResignActiveNotification object:NSApp];
+    spin(0.1);
+    CHECK(!fp.visible, "and so does the app losing focus");
+    fp.hidesWhenInactive = NO;
+    FTSettings.shared.floatShortcut = was;
 }
 
 static void builtLazily(void) {
@@ -1519,7 +1604,10 @@ static void builtLazily(void) {
     CHECK(fp.shortcutRegistered && [fp.shortcut isEqualToString:@"⌃⌥⇧F8"],
           "the panel takes the combination over: the launch registration let it go (%s)", fp.shortcutProblem.UTF8String ?: "");
     CHECK([app windowShouldClose:app->_win], "and still closes with a panel holding nothing unsaved");
-    fp.shortcut = @"";        // give the hot key back, this panel outlives the test
+    // Out of the running for good: this app (and its panel) outlives the test, and a panel that only
+    // gave the combination back would take the next one a later test sets.
+    [fp relinquishShortcut];
+    [gPanels addObject:fp];
     FTSettings.shared.floatShortcut = was;
 }
 
@@ -1578,6 +1666,7 @@ int main(void) {
             RUN(treeFileOps, treeFileOps(a));
             RUN(untitledDrafts, untitledDrafts(a));
             RUN(builtLazily, builtLazily());
+            RUN(shortcutAfterFirstUse, shortcutAfterFirstUse());
         } @catch (NSException *e) {
             CHECK(NO, "uncaught %s: %s", e.name.UTF8String, e.reason.UTF8String);
         } @finally {

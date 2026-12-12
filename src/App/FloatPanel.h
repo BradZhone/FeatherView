@@ -52,6 +52,12 @@
 // Can the panel show this file itself (text, markup, an image or a PDF)? The main window asks before
 // offering "Move to Floating Workspace", since anything else would only bounce back to it.
 - (BOOL)canShow:(NSString *)path;
+// A file or folder was renamed or moved elsewhere (the main window's tree): tabs under `from` follow.
+- (void)retargetDocsFrom:(NSString *)from to:(NSString *)to;
+// Files dragged or pasted into a folder of the panel's tree (moved, or copied with ⌥ / from Finder).
+- (BOOL)dropPaths:(NSArray<NSString *> *)paths into:(NSString *)folder copy:(BOOL)copy;
+// Something was moved from the panel's tree: the main window's tabs under `from` follow it.
+@property (nonatomic, copy) void (^onMoved)(NSString *from, NSString *to);
 // Reopens the tabs that were open when the app last quit, skipping any file no longer there. Called
 // once at launch; opens straight from disk and never hands a file to the main window.
 - (void)restoreTabs;
@@ -73,7 +79,7 @@
 @property (nonatomic) NSTimeInterval autoSaveDelay;      // tests; default 1 s
 // Save / discard / cancel for an unsaved file in the panel. NO means the reader cancelled and
 // whatever was about to happen (quitting, closing the main window) must not.
-- (BOOL)confirmUnsavedBeforeClosing;
+- (BOOL)confirmUnsavedBeforeClosing;      // real files only; drafts are kept for the next launch
 @property (nonatomic, copy) NSModalResponse (^alertHandler)(NSAlert *alert);   // tests
 
 // Source or rendered, never both: the panel is too small to be useful split. Persisted.

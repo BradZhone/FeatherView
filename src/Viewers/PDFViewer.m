@@ -221,7 +221,7 @@ static const CGFloat kThumbW = 132;
                            FTToolButton(@"arrow.left.and.right", FTL(@"Fit Width (⌘0)"), self, @selector(ftZoomToFit)),
                            FTToolButton(@"arrow.up.and.down.and.arrow.left.and.right", FTL(@"Fit Page"), self, @selector(ftZoomToFitPage)),
                            FTToolButton(@"rotate.right", FTL(@"Rotate Page"), self, @selector(rotatePage:)),
-                           FTToolButton(@"sidebar.left", FTL(@"Thumbnails (⌥⌘T)"), self, @selector(toggleThumbs:))]);
+                           FTToolButton(@"sidebar.left", FTL(@"Thumbnails (⌥⌘P)"), self, @selector(toggleThumbs:))]);
     [self notify];
     return _tools;
 }

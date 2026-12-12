@@ -382,7 +382,7 @@
 "The folder the floating workspace shows" = "浮窗工作区显示的文件夹";
 "Theme:" = "主题：";
 "This document has never been saved. Its contents will be lost if you don’t save it." = "这是新建的文档，还没有存成文件。不保存的话内容会丢失。";
-"Thumbnails (⌥⌘T)" = "缩略图（⌥⌘T）";
+"Thumbnails (⌥⌘P)" = "缩略图（⌥⌘P）";
 "Toggle with ⌥⌘Z. Files over 1 million lines or 32 MB are not wrapped." = "也可以用 ⌥⌘Z 切换。超过 100 万行或 32 MB 的文件不换行。";
 "Too many nodes (more than 2 million)" = "节点太多（超过 200 万）";
 "Took %.2f s%@%@" = "用时 %.2f 秒%@%@";
@@ -551,3 +551,15 @@
 "That combination can’t be used." = "这个组合不能用。";
 "The panel’s header switches between these. Double-click one to show it in Finder." = "浮窗顶部可以在这些文件夹之间切换。双击可在访达中显示。";
 "Works in any app, so it is taken from every other one. Click and press a combination; ⌫ clears it." = "在任何应用里都有效，因此会占用其他应用的这个组合。点击后按下组合键；⌫ 清除。";
+
+/* File tree: open in terminal, relative paths, duplicate, drag and drop */
+"Open in Terminal" = "在终端中打开";
+"Copy %lu Relative Paths" = "拷贝 %lu 个相对路径";
+"Duplicate" = "复制";
+"Couldn’t Copy" = "无法拷贝";
+"Couldn’t Move" = "无法移动";
+"Couldn’t Duplicate" = "无法复制";
+"Can’t move to another disk; hold Option to copy" = "无法移动到其他磁盘；按住 Option 键可拷贝";
+"A folder can’t be copied into itself" = "文件夹不能拷贝到自身之中";
+"%@ copy" = "%@ 副本";
+"%@ copy %lu" = "%@ 副本 %lu";

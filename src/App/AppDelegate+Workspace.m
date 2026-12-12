@@ -217,10 +217,52 @@ static const NSUInteger kMaxRecent = 10;
         NSString *err = FORename(from, to);
         if (err) { [self showError:err title:FTL(@"Couldn’t Rename")]; return; }
         [self->_content pathMoved:from to:to];
+        [self->_float retargetDocsFrom:from to:to];
         [self->_search fileSystemChanged];
         [self->_tree reloadAndReveal:to];
         [self updateTitle];
     }];
+}
+
+// Dragged or pasted into a folder of the tree. Moving takes open tabs (here and in the floating
+// workspace) along, unsaved edits included; nothing is ever overwritten — a name already taken is
+// reported, and copying an item into its own folder makes "name copy" as Finder does.
+- (BOOL)dropPaths:(NSArray<NSString *> *)paths into:(NSString *)folder copy:(BOOL)copy {
+    if (!folder.length) return NO;
+    NSMutableArray *errors = [NSMutableArray array];
+    NSString *last = nil;
+    for (NSString *p in [self trashablePaths:paths]) {      // the root and items already inside another dragged folder drop out
+        NSString *to = [folder stringByAppendingPathComponent:p.lastPathComponent];
+        if ([to isEqualToString:p]) {
+            if (!copy) continue;
+            to = FODuplicateName(p);
+        }
+        NSString *err = copy ? FOCopy(p, to) : FORename(p, to);
+        if (err) { [errors addObject:[NSString stringWithFormat:FTL(@"%@: %@"), p.lastPathComponent, err]]; continue; }
+        if (!copy) { [_content pathMoved:p to:to]; [_float retargetDocsFrom:p to:to]; }
+        last = to;
+    }
+    if (last) {
+        [_tree reloadAndReveal:last];
+        [_search fileSystemChanged];
+        [self updateTitle];
+    }
+    if (errors.count) [self showError:[errors componentsJoinedByString:@"\n"] title:copy ? FTL(@"Couldn’t Copy") : FTL(@"Couldn’t Move")];
+    return last != nil;
+}
+
+// "Duplicate": each item gets a "name copy" sibling, selected afterwards.
+- (void)duplicateItem:(id)sender {
+    NSMutableArray *errors = [NSMutableArray array];
+    NSString *last = nil;
+    for (NSString *p in [self trashablePaths:[self targetPathsFrom:sender]]) {
+        NSString *to = FODuplicateName(p);
+        NSString *err = FOCopy(p, to);
+        if (err) [errors addObject:[NSString stringWithFormat:FTL(@"%@: %@"), p.lastPathComponent, err]];
+        else last = to;
+    }
+    if (last) { [_tree reloadAndReveal:last]; [_search fileSystemChanged]; }
+    if (errors.count) [self showError:[errors componentsJoinedByString:@"\n"] title:FTL(@"Couldn’t Duplicate")];
 }
 
 // Without the workspace root and without items inside another selected folder (the folder takes them along).

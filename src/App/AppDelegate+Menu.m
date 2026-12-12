@@ -107,7 +107,7 @@ static __weak NSResponder *gFocusOverride;
                     item(FTL(@"Rotate Left"), @selector(rotateLeftAction:), nil, 0),
                     item(FTL(@"Rotate Right"), @selector(rotateRightAction:), nil, 0),
                     NSMenuItem.separatorItem,
-                    item(FTL(@"PDF Thumbnails"), @selector(togglePDFThumbsAction:), @"t", C | O),
+                    item(FTL(@"PDF Thumbnails"), @selector(togglePDFThumbsAction:), @"p", C | O),   // ⌥⌘T is New Terminal
                     item(FTL(@"PDF Two Pages"), @selector(togglePDFTwoPagesAction:), nil, 0),
                     NSMenuItem.separatorItem,
                     item(FTL(@"Split Editor"), @selector(splitEditor:), @"\\", C),
@@ -255,10 +255,15 @@ static __weak NSResponder *gFocusOverride;
                             item(FTL(@"New Folder…"), @selector(newFolder:), nil, 0),
                             NSMenuItem.separatorItem,
                             item(FTL(@"Rename…"), @selector(renameItem:), nil, 0),
+                            item(FTL(@"Duplicate"), @selector(duplicateItem:), nil, 0),
                             item(FTL(@"Move to Trash"), @selector(trashItem:), nil, 0),
                             NSMenuItem.separatorItem,
                             item(FTL(@"Show in Finder"), @selector(revealInFinder:), nil, 0),
+                            item(FTL(@"Open with Default App"), @selector(openItemsInDefaultApp:), nil, 0),
+                            item(FTL(@"Open in Terminal"), @selector(openTerminalHere:), nil, 0),
+                            NSMenuItem.separatorItem,
                             item(FTL(@"Copy Path"), @selector(copyItemPath:), nil, 0),
+                            item(FTL(@"Copy Relative Path"), @selector(copyItemRelativePath:), nil, 0),
                             NSMenuItem.separatorItem,
                             item(FTL(@"Open in Floating Workspace"), @selector(openInFloatPanel:), nil, 0)]) { i.tag = kContextTag; [m addItem:i]; }
     m.delegate = self;
@@ -363,8 +368,8 @@ static __weak NSResponder *gFocusOverride;
             @"openFolder:", @"switchWorkspace:", @"openRecent:", @"clearRecent:",
             @"quickOpen:", @"searchWorkspace:", @"showFilesTab:", @"toggleFileSidebar:",
             @"newFile:", @"newWindow:", @"splitPreview:", @"togglePreviewFullScreen:",
-            @"saveAllDocuments:", @"revealRootInFinder:", @"renameItem:", @"trashItem:",
-            @"copyItemPath:", @"promptGoToLine:", @"showReplace:",
+            @"saveAllDocuments:", @"revealRootInFinder:", @"renameItem:", @"trashItem:", @"duplicateItem:",
+            @"copyItemPath:", @"copyItemRelativePath:", @"openItemsInDefaultApp:", @"promptGoToLine:", @"showReplace:",
             @"viewAuto:", @"viewText:", @"viewHex:", @"viewQuickLook:",
             @"togglePDFThumbsAction:", @"togglePDFTwoPagesAction:", @"openInDefaultApp:",
         ];
@@ -416,6 +421,7 @@ static __weak NSResponder *gFocusOverride;
     if (a == @selector(pinPreviewTab:)) return tabs > 0;
     if (a == @selector(renameItem:))
         return targets.count == 1 && ![target isEqualToString:_tree.rootPath];
+    if (a == @selector(duplicateItem:)) return [self trashablePaths:targets].count > 0;
     if (a == @selector(trashItem:)) {
         NSUInteger n = [self trashablePaths:targets].count;
         mi.title = n > 1 ? [NSString stringWithFormat:FTL(@"Move %lu Items to Trash"), (unsigned long)n] : FTL(@"Move to Trash");
@@ -428,6 +434,12 @@ static __weak NSResponder *gFocusOverride;
         mi.title = targets.count > 1 ? [NSString stringWithFormat:FTL(@"Copy %lu Paths"), (unsigned long)targets.count] : FTL(@"Copy Path");
         return targets.count > 0;
     }
+    if (a == @selector(copyItemRelativePath:)) {
+        NSUInteger n = [self relativePaths:targets].count;
+        mi.title = n > 1 ? [NSString stringWithFormat:FTL(@"Copy %lu Relative Paths"), (unsigned long)n] : FTL(@"Copy Relative Path");
+        return n > 0;
+    }
+    if (a == @selector(openItemsInDefaultApp:)) return [self regularFiles:targets].count > 0;
     if (a == @selector(revealInFinder:)) return targets.count > 0;
     // A folder sets the panel's workspace; a file opens in it. Enabled when the selection has a
     // folder, or a file the panel can show itself (not an archive or a video, which it can't).
@@ -533,6 +545,39 @@ static __weak NSResponder *gFocusOverride;
         else if ([fp canShow:p]) { [fp openFile:p]; any = YES; }
     }
     if (any) [fp show];
+}
+
+// Relative to the workspace root, the form a commit message, a chat or a build file wants. The root
+// itself and anything outside it have no such form and are left out.
+- (NSArray<NSString *> *)relativePaths:(NSArray<NSString *> *)paths {
+    NSString *root = _tree.rootPath;
+    if (!root.length) return @[];
+    NSString *prefix = [root hasSuffix:@"/"] ? root : [root stringByAppendingString:@"/"];
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSString *p in paths) if ([p hasPrefix:prefix] && p.length > prefix.length) [out addObject:[p substringFromIndex:prefix.length]];
+    return out;
+}
+
+- (NSArray<NSString *> *)regularFiles:(NSArray<NSString *> *)paths {
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSString *p in paths) {
+        BOOL dir = NO;
+        if ([NSFileManager.defaultManager fileExistsAtPath:p isDirectory:&dir] && !dir) [out addObject:p];
+    }
+    return out;
+}
+
+- (void)copyItemRelativePath:(id)s {
+    NSArray *paths = [self relativePaths:[self targetPathsFrom:s]];
+    if (!paths.count) return;
+    NSPasteboard *pb = _pasteboard ?: NSPasteboard.generalPasteboard;
+    [pb clearContents];
+    [pb setString:[paths componentsJoinedByString:@"\n"] forType:NSPasteboardTypeString];
+}
+
+// The clicked files, each in the app macOS would pick for it (folders have "Show in Finder").
+- (void)openItemsInDefaultApp:(id)s {
+    for (NSString *p in [self regularFiles:[self targetPathsFrom:s]]) [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:p]];
 }
 
 - (void)copyItemPath:(id)s {
