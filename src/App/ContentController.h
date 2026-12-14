@@ -2,6 +2,10 @@
 #import "FileKind.h"
 @class TextEditorView, PDFPreview, ImagePreviewView, TSession;
 
+// Posted after a zoom changed a shared default (editor font, Markdown scale, page zoom): every
+// window applies it to its own open tabs, so the main window and the floating workspace agree.
+FOUNDATION_EXPORT NSNotificationName const FTZoomDefaultsDidChange;
+
 typedef NS_ENUM(NSInteger, AutoSaveMode) {
     AutoSaveOff = 0,
     AutoSaveAfterDelay,        // after a short pause in typing (and on focus change)
@@ -34,6 +38,8 @@ typedef NS_ENUM(NSInteger, AutoSaveMode) {
 // file, so the item only appears when it can; openInFloat hands it over and brings the panel up.
 @property (nonatomic, copy) BOOL (^canOpenInFloat)(NSString *path);
 @property (nonatomic, copy) void (^openInFloat)(NSString *path);
+// Is this screen point over the floating workspace? A tab dragged out and let go there moves to it.
+@property (nonatomic, copy) BOOL (^isOverFloat)(NSPoint screenPoint);
 // Tab menu items that need the workspace: "Reveal in File Tree" (absent without a handler) and
 // "Copy Relative Path" (absent when the answer is nil, i.e. the file is outside the workspace).
 @property (nonatomic, copy) void (^onRevealInTree)(NSString *path);

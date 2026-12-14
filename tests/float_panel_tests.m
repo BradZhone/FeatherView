@@ -10,6 +10,9 @@
 #import "TabBarView.h"
 #import "ImageViewer.h"
 #import "PDFViewer.h"
+#import "FindBarView.h"
+#import "Localization.h"
+#import "TreePreview.h"
 #import <Quartz/Quartz.h>
 #import "ContentController.h"
 #import "SettingsWindow.h"
@@ -22,6 +25,15 @@
 - (void)floatNewFolder:(id)sender;
 - (void)renameItem:(id)sender;
 - (void)trashItem:(id)sender;
+- (void)duplicateItem:(id)sender;
+- (void)copyItemRelativePath:(id)sender;
+- (void)openTerminalHere:(id)sender;
+- (void)replaceAllAction:(id)sender;
+- (void)selectTabByNumber:(NSMenuItem *)sender;
+- (void)closeOtherTabs:(id)sender;
+- (void)closeTab:(id)sender;
+- (void)splitPreview:(id)sender;
+- (BOOL)validateMenuItem:(NSMenuItem *)mi;
 @end
 
 static int failures = 0;
@@ -502,7 +514,7 @@ static void unsavedInPanel(NSString *dir) {
     CHECK([fp.openPath isEqualToString:b] && fp.tabCount == 2,
           "another file opens in its own tab, leaving the unsaved one alone (%lu tabs)", (unsigned long)fp.tabCount);
     CHECK(fp.dirty, "the unsaved work is still there");
-    [fp selectTab:0];
+    [fp selectTabAtIndex:0];
     spin(0.2);
     CHECK([fp.openPath isEqualToString:a], "and switching back finds it");
 
@@ -567,13 +579,13 @@ static void mediaInPanel(NSString *dir) {
     CHECK(findView(fp, PDFPreview.class) != nil, "with a PDF view");
 
     // The source/preview switch is only for text; an image has nothing to switch.
-    [fp selectTab:0];       // back to the image
+    [fp selectTabAtIndex:0];       // back to the image
     spin(0.3);
     NSSegmentedControl *mode = nil;
     NSMutableArray<NSView *> *stack = [@[fp.panel.contentView] mutableCopy];
     while (stack.count) {
         NSView *v = stack.firstObject; [stack removeObjectAtIndex:0];
-        if ([v isKindOfClass:NSSegmentedControl.class] && ((NSSegmentedControl *)v).segmentCount == 2 && [((NSSegmentedControl *)v) imageForSegment:0]) mode = (NSSegmentedControl *)v;
+        if ([v isKindOfClass:NSSegmentedControl.class] && ((NSSegmentedControl *)v).segmentCount == 3 && [((NSSegmentedControl *)v) imageForSegment:0]) mode = (NSSegmentedControl *)v;
         [stack addObjectsFromArray:v.subviews];
     }
     CHECK(mode == nil || mode.hidden, "no source/preview switch for an image");
@@ -647,8 +659,7 @@ static void mainWindowCommandsAreOff(NSString *dir) {
     fp.folder = dir;
 
     SEL mainOnly[] = {@selector(newTerminal:), @selector(toggleTerminalPanel:), @selector(splitEditor:),
-                      @selector(closeAllTabs:), @selector(openFolder:), @selector(quickOpen:),
-                      @selector(searchWorkspace:), @selector(viewHex:), @selector(saveAllDocuments:)};
+                      @selector(openFolder:), @selector(searchWorkspace:), @selector(viewHex:)};
     // With the main window in front they are available as usual.
     [app->_win makeKeyAndOrderFront:nil];
     spin(0.3);
@@ -671,6 +682,23 @@ static void mainWindowCommandsAreOff(NSString *dir) {
 
     // What the panel carries out itself, and the app-wide commands, are not in that class.
     CHECK(![app commandIsMainWindowOnly:@selector(saveDocument:)], "saving the panel's own file is not blocked");
+    // The panel answers these itself, ahead of the app delegate in the responder chain, so blocking
+    // them as well would be dead weight — and a sign the two lists have drifted apart.
+    CHECK(fp.panel.delegate == (id)fp, "the panel is its window's delegate, so it is in the responder chain");
+    SEL panelOwn[] = {@selector(showFind:), @selector(showReplace:), @selector(findNextMatch:), @selector(promptGoToLine:),
+                      @selector(zoomInAction:), @selector(zoomOutAction:), @selector(rotateLeftAction:),
+                      @selector(togglePDFThumbsAction:), @selector(togglePreview:), @selector(splitPreview:),
+                      @selector(closeTab:), @selector(closeOtherTabs:), @selector(closeAllTabs:), @selector(reopenClosedTab:),
+                      @selector(nextTab:), @selector(selectTabByNumber:), @selector(quickOpen:), @selector(saveAllDocuments:),
+                      @selector(newFile:), @selector(duplicateItem:), @selector(copyItemRelativePath:),
+                      @selector(openTerminalHere:), @selector(openItemsInDefaultApp:), @selector(reloadTree:)};
+    NSMutableString *missing = [NSMutableString string], *blocked = [NSMutableString string];
+    for (size_t i = 0; i < sizeof panelOwn / sizeof panelOwn[0]; i++) {
+        if (![fp respondsToSelector:panelOwn[i]]) [missing appendFormat:@"%s ", sel_getName(panelOwn[i])];
+        if ([app commandIsMainWindowOnly:panelOwn[i]]) [blocked appendFormat:@"%s ", sel_getName(panelOwn[i])];
+    }
+    CHECK(!missing.length, "the panel answers its own commands (missing: %s)", missing.UTF8String);
+    CHECK(!blocked.length, "and none of them is blocked as main-window-only (%s)", blocked.UTF8String);
     CHECK(![app commandIsMainWindowOnly:@selector(showSettings:)], "nor are the app-wide commands");
     CHECK(![app commandIsMainWindowOnly:@selector(toggleFloatPanel:)], "nor hiding the panel itself");
 
@@ -723,7 +751,7 @@ static void tabs(NSString *dir) {
     [fp openFile:c];
     spin(0.3);
     CHECK(fp.tabCount == 3, "a third tab (%lu)", (unsigned long)fp.tabCount);
-    [fp selectTab:0];
+    [fp selectTabAtIndex:0];
     spin(0.3);
     CHECK([fp.openPath isEqualToString:a], "back to the first tab");
     CHECK(findView(fp, TextEditorView.class) == edA, "with the same editor it had, not a reloaded one");
@@ -733,7 +761,7 @@ static void tabs(NSString *dir) {
     strip.onMove(0, 2);
     spin(0.2);
     CHECK([fp.openPaths.lastObject isEqualToString:a], "a tab can be moved along the strip");
-    [fp closeTab:0];
+    [fp closeTabAtIndex:0];
     spin(0.2);
     CHECK(fp.tabCount == 2 && ![fp.openPaths containsObject:b], "closing removes that tab");
 
@@ -745,7 +773,7 @@ static void tabs(NSString *dir) {
     CHECK(![fp.openPath isEqualToString:afterNext], "the tab shortcuts move between tabs");
 
     // Closing the last tab leaves the panel empty rather than broken.
-    while (fp.tabCount) { [fp closeTab:0]; spin(0.1); }
+    while (fp.tabCount) { [fp closeTabAtIndex:0]; spin(0.1); }
     CHECK(fp.tabCount == 0 && fp.openPath == nil, "closing every tab empties the panel");
     CHECK(((TabBarView *)findView(fp, TabBarView.class)).hidden, "and the strip goes away");
     [fp hide];
@@ -773,7 +801,7 @@ static void tabsRestore(NSString *dir) {
     [first openFile:a];  spin(0.2);
     [first openFile:gone];  spin(0.2);
     [first openFile:b];  spin(0.2);
-    [first selectTab:0];  spin(0.2);      // leave the first tab active
+    [first selectTabAtIndex:0];  spin(0.2);      // leave the first tab active
     CHECK([first.openPath isEqualToString:a], "the active tab is the one we chose");
     [first hide];
 
@@ -790,7 +818,7 @@ static void tabsRestore(NSString *dir) {
     CHECK([second.openPath isEqualToString:a], "on the tab that was active last (%s)", second.openPath.lastPathComponent.UTF8String);
 
     // An empty session restores to nothing rather than reopening a stale list.
-    while (second.tabCount) { [second closeTab:0]; spin(0.1); }
+    while (second.tabCount) { [second closeTabAtIndex:0]; spin(0.1); }
     FloatPanel *third = newPanel();
     [third restoreTabs];
     spin(0.2);
@@ -832,7 +860,7 @@ static void staysUpForItsOwnDialogs(NSString *dir) {
         visibleWhileAsked = me.visible;
         return NSAlertSecondButtonReturn;        // discard, so nothing else blocks
     };
-    [fp closeTab:0];
+    [fp closeTabAtIndex:0];
     spin(0.2);
     CHECK(visibleWhileAsked, "the panel stays up while its own alert is answered");
 
@@ -973,7 +1001,7 @@ static void controlsFitTheirStrip(NSString *dir) {
     while (stack.count) {
         NSView *v = stack.firstObject;
         [stack removeObjectAtIndex:0];
-        if ([v isKindOfClass:NSSegmentedControl.class] && ((NSSegmentedControl *)v).segmentCount == 2 &&
+        if ([v isKindOfClass:NSSegmentedControl.class] && ((NSSegmentedControl *)v).segmentCount == 3 &&
             !v.hidden) mode = (NSSegmentedControl *)v;
         [stack addObjectsFromArray:v.subviews];
     }
@@ -1358,6 +1386,39 @@ static void moveIntoPanel(NSString *dir) {
     CHECK([opened isEqualToString:md] && [fp.openPath isEqualToString:md], "the note opens in the panel");
     CHECK(fp.visible, "and the panel is shown so the move is visible");
     [fp hide];
+
+    // A main-window tab dragged out and let go over the panel: the same move, by the strip.
+    ContentController *cc = [ContentController new];
+    NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 700, 400) styleMask:NSWindowStyleMaskTitled
+                                                backing:NSBackingStoreBuffered defer:NO];
+    w.releasedWhenClosed = NO;
+    w.contentView = cc.view;
+    NSString *two = [dir stringByAppendingPathComponent:@"two.md"];
+    [cc openPath:two preview:NO focus:NO];
+    spin(0.3);
+    __block NSString *handed = nil;
+    cc.canOpenInFloat = ^BOOL(NSString *p) { return [fp canShow:p]; };
+    cc.openInFloat = ^(NSString *p) { handed = p; };
+    __block BOOL over = NO;
+    cc.isOverFloat = ^BOOL(NSPoint p) { return over; };
+    TabBarView *strip = nil;
+    NSMutableArray<NSView *> *stack = [@[cc.view] mutableCopy];
+    while (stack.count && !strip) {
+        NSView *v = stack.firstObject; [stack removeObjectAtIndex:0];
+        if ([v isKindOfClass:TabBarView.class] && ((TabBarView *)v).items.count) strip = (TabBarView *)v;
+        [stack addObjectsFromArray:v.subviews];
+    }
+    CHECK(strip.onDropOutside != nil, "the main window's strip takes tabs dropped outside its window");
+    NSString *token = strip.tabDragTokenForIndex(0);
+    CHECK(!strip.onDropOutside(token, NO, NSMakePoint(5000, 5000)) && handed == nil && cc.tabCount == 1,
+          "let go over nothing, the tab stays");
+    over = YES;
+    token = strip.tabDragTokenForIndex(0);
+    CHECK(strip.onDropOutside(token, NO, NSMakePoint(5000, 5000)), "let go over the panel, it is taken");
+    spin(0.1);
+    CHECK([handed isEqualToString:two] && cc.tabCount == 0, "the file goes to the panel and leaves the main window (%lu)",
+          (unsigned long)cc.tabCount);
+    [w close];
 }
 
 // The panel's tree is not a read-only list: new file / folder, rename (with the open tab following),
@@ -1479,14 +1540,14 @@ static void untitledDrafts(NSString *dir) {
     spin(0.3);
     BOOL foundDraft = NO;
     for (NSInteger i = 0; i < (NSInteger)next.tabCount; i++) {
-        [next selectTab:i];
+        [next selectTabAtIndex:i];
         TextEditorView *e = findView(next, TextEditorView.class);
         if ([[[NSString alloc] initWithData:e.contentData encoding:NSUTF8StringEncoding] containsString:@"survive me"]) foundDraft = YES;
     }
     CHECK(foundDraft, "the unsaved draft is staged and reopens next launch");
 
     // Clean up the drafts folder and the file we saved.
-    while (next.tabCount) { next.alertHandler = ^NSModalResponse(NSAlert *a){ return NSAlertSecondButtonReturn; }; [next closeTab:0]; spin(0.05); }
+    while (next.tabCount) { next.alertHandler = ^NSModalResponse(NSAlert *a){ return NSAlertSecondButtonReturn; }; [next closeTabAtIndex:0]; spin(0.05); }
     [fm removeItemAtPath:dest error:nil];
     [ud removeObjectForKey:@"floatOpenTabs"];
     [ud removeObjectForKey:@"floatActiveTab"];
@@ -1611,13 +1672,349 @@ static void builtLazily(void) {
     FTSettings.shared.floatShortcut = was;
 }
 
+static NSString *editorText(FloatPanel *fp) {
+    TextEditorView *ed = findView(fp, TextEditorView.class);
+    return ed ? [[NSString alloc] initWithData:ed.contentData encoding:NSUTF8StringEncoding] : nil;
+}
+
+static NSString *numberedLines(NSUInteger n) {
+    NSMutableString *s = [NSMutableString string];
+    for (NSUInteger i = 1; i <= n; i++) [s appendFormat:@"line %lu\n", (unsigned long)i];
+    return s;
+}
+
+static NSTextField *labelContaining(FloatPanel *fp, NSString *text) {
+    NSMutableArray<NSView *> *stack = [@[fp.panel.contentView] mutableCopy];
+    while (stack.count) {
+        NSView *v = stack.firstObject; [stack removeObjectAtIndex:0];
+        if ([v isKindOfClass:NSTextField.class] && [((NSTextField *)v).stringValue containsString:text]) return (NSTextField *)v;
+        [stack addObjectsFromArray:v.subviews];
+    }
+    return nil;
+}
+
+// ⌘F, ⌘G, replace, ⌘L and ⌘+ in the panel itself, not in the main window behind it.
+static void findGoAndZoomInPanel(NSString *dir) {
+    NSInteger was = FTSettings.shared.autoSaveMode;
+    FTSettings.shared.autoSaveMode = AutoSaveOff;
+    NSString *f = [dir stringByAppendingPathComponent:@"find.txt"];
+    [numberedLines(40) writeToFile:f atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    FloatPanel *fp = newPanel();
+    fp.folder = dir;
+    [fp show];
+    spin(0.2);
+    [fp openFile:f];
+    spin(0.3);
+    TextEditorView *ed = findView(fp, TextEditorView.class);
+
+    CHECK(!fp.findBarVisible, "no find bar to begin with");
+    NSMenuItem *findItem = [[NSMenuItem alloc] initWithTitle:@"Find" action:@selector(showFind:) keyEquivalent:@"f"];
+    CHECK([fp validateMenuItem:findItem], "Find is on for a text tab");
+    [fp showFind:nil];
+    spin(0.1);
+    FindBarView *bar = findView(fp, FindBarView.class);
+    CHECK(fp.findBarVisible && bar && !bar.hidden, "⌘F shows the panel's own find bar");
+    CHECK(bar.window == fp.panel, "in the panel");
+    TabBarView *strip = findView(fp, TabBarView.class);
+    CHECK(NSMinY(bar.frame) >= NSMaxY(strip.frame) - 0.5, "below the tab strip");
+    bar.find.stringValue = @"line 27";
+    [fp findNext:NO];
+    CHECK([ed.selectedText isEqualToString:@"line 27"], "⌘G selects the match (%s)", ed.selectedText.UTF8String ?: "nil");
+    CHECK(ed.caretLine == 27, "on its line (%lu)", (unsigned long)ed.caretLine);
+    bar.find.stringValue = @"line 3";
+    bar.replace.stringValue = @"row 3";
+    [fp replaceAllAction:nil];
+    CHECK([editorText(fp) containsString:@"row 3\n"] && [editorText(fp) containsString:@"row 30\n"],
+          "Replace All replaces in the panel's editor");
+    CHECK(fp.dirty, "which leaves the tab unsaved");
+    [fp hideFindBar];
+    CHECK(!fp.findBarVisible, "Esc puts the bar away");
+
+    [fp goToLine:12];
+    CHECK(ed.caretLine == 12, "⌘L goes to the line (%lu)", (unsigned long)ed.caretLine);
+
+    // Zoom acts on the panel's editor, and the main window's tabs follow the shared default.
+    CGFloat before = ed.fontSize;
+    __block NSUInteger posted = 0;
+    id obs = [NSNotificationCenter.defaultCenter addObserverForName:FTZoomDefaultsDidChange object:fp queue:nil
+                                                         usingBlock:^(NSNotification *n) { posted++; }];
+    [fp zoomBy:1];
+    CHECK(ed.fontSize == before + 1, "⌘+ enlarges the panel's editor (%.0f → %.0f)", before, ed.fontSize);
+    CHECK(posted == 1, "and says so, for the main window's tabs");
+    [fp zoomBy:0];
+    CHECK(ed.fontSize == 13, "⌘0 back to the default size (%.0f)", ed.fontSize);
+    [NSNotificationCenter.defaultCenter removeObserver:obs];
+
+    // A preview-only Markdown tab has no source to replace in.
+    fp.showsPreview = YES;
+    [fp openFile:[dir stringByAppendingPathComponent:@"one.md"]];
+    spin(0.3);
+    NSMenuItem *replaceItem = [[NSMenuItem alloc] initWithTitle:@"Replace" action:@selector(showReplace:) keyEquivalent:@""];
+    CHECK(![fp validateMenuItem:replaceItem], "no replace over a rendered view");
+
+    fp.alertHandler = ^NSModalResponse(NSAlert *a) { return NSAlertSecondButtonReturn; };
+    while (fp.tabCount) { [fp closeTabAtIndex:0]; spin(0.05); }
+    [fp hide];
+    FTSettings.shared.autoSaveMode = was;
+    [NSFileManager.defaultManager removeItemAtPath:f error:nil];
+}
+
+// Another app writes, renames or deletes a file the panel has open.
+static void externalChangesInPanel(NSString *dir) {
+    NSInteger was = FTSettings.shared.autoSaveMode;
+    FTSettings.shared.autoSaveMode = AutoSaveOff;
+    NSString *f = [dir stringByAppendingPathComponent:@"ext.txt"];
+    NSString *g = [dir stringByAppendingPathComponent:@"other.txt"];
+    [@"first\n" writeToFile:f atomically:NO encoding:NSUTF8StringEncoding error:nil];
+    [@"keep\n" writeToFile:g atomically:NO encoding:NSUTF8StringEncoding error:nil];
+    FloatPanel *fp = newPanel();
+    fp.folder = dir;
+    fp.showsPreview = NO;
+    [fp show];
+    spin(0.2);
+    [fp openFile:f];
+    spin(0.3);
+
+    [@"second\n" writeToFile:f atomically:NO encoding:NSUTF8StringEncoding error:nil];
+    [NSFileManager.defaultManager setAttributes:@{NSFileModificationDate: [NSDate dateWithTimeIntervalSinceNow:5]} ofItemAtPath:f error:nil];
+    [fp checkExternalChanges];
+    CHECK([editorText(fp) isEqualToString:@"second\n"], "a clean tab reloads what another app wrote (%s)", editorText(fp).UTF8String);
+    CHECK(!fp.dirty, "and stays clean");
+
+    // A rename by another app: the tab follows the file rather than reading it as deleted.
+    NSString *moved = [dir stringByAppendingPathComponent:@"renamed.txt"];
+    [NSFileManager.defaultManager moveItemAtPath:f toPath:moved error:nil];
+    [fp checkExternalChanges];
+    CHECK([fp.openPath isEqualToString:moved], "a renamed file is followed (%s)", fp.openPath.lastPathComponent.UTF8String);
+
+    // Unsaved work is never replaced.
+    [fp openFile:g];
+    spin(0.3);
+    [(id<NSTextInputClient>)findView(fp, TextEditorView.class) insertText:@"mine " replacementRange:NSMakeRange(NSNotFound, 0)];
+    [@"theirs\n" writeToFile:g atomically:NO encoding:NSUTF8StringEncoding error:nil];
+    [NSFileManager.defaultManager setAttributes:@{NSFileModificationDate: [NSDate dateWithTimeIntervalSinceNow:10]} ofItemAtPath:g error:nil];
+    [fp checkExternalChanges];
+    CHECK([editorText(fp) hasPrefix:@"mine "], "an unsaved tab keeps its edits (%s)", editorText(fp).UTF8String);
+    CHECK(labelContaining(fp, @"changed on disk") != nil, "and the reader is told the file changed");
+
+    fp.alertHandler = ^NSModalResponse(NSAlert *a) { return NSAlertSecondButtonReturn; };
+    while (fp.tabCount) { [fp closeTabAtIndex:0]; spin(0.05); }
+    [fp hide];
+    for (NSString *p in @[moved, g]) [NSFileManager.defaultManager removeItemAtPath:p error:nil];
+    FTSettings.shared.autoSaveMode = was;
+}
+
+static NSMenuItem *itemTitled(NSMenu *m, NSString *title) {
+    for (NSMenuItem *i in m.itemArray) if ([i.title isEqualToString:title]) return i;
+    return nil;
+}
+
+static void invoke(NSMenuItem *mi) {
+    if (!mi) return;
+    ((void (*)(id, SEL, id))[mi.target methodForSelector:mi.action])(mi.target, mi.action, mi);
+}
+
+// The strip's menu, ⇧⌘T, ⌘1…⌘9, the caret coming back after a relaunch, and handing a tab over to
+// the main window by menu and by dragging it out of the panel.
+static void tabCommandsInPanel(NSString *dir) {
+    NSInteger was = FTSettings.shared.autoSaveMode;
+    FTSettings.shared.autoSaveMode = AutoSaveOff;
+    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+    NSString *a = [dir stringByAppendingPathComponent:@"one.md"];
+    NSString *b = [dir stringByAppendingPathComponent:@"two.md"];
+    NSString *c = [dir stringByAppendingPathComponent:@"three.md"];
+    NSString *lines = [dir stringByAppendingPathComponent:@"lines.txt"];
+    [numberedLines(60) writeToFile:lines atomically:YES encoding:NSUTF8StringEncoding error:nil];
+
+    FloatPanel *fp = newPanel();
+    fp.folder = dir;
+    fp.showsPreview = NO;
+    NSMutableArray<NSString *> *sentToMain = [NSMutableArray array];
+    fp.onOpenElsewhere = ^(NSString *p) { [sentToMain addObject:p]; };
+    [fp show];
+    spin(0.2);
+    for (NSString *p in @[a, b, c]) { [fp openFile:p]; spin(0.2); }
+
+    NSMenu *m = [fp menuForTabAtIndex:1];
+    for (NSString *t in @[@"Close", @"Close Others", @"Close to the Right", @"Close All", @"Reveal in File Tree",
+                          @"Show in Finder", @"Open in Terminal", @"Copy Path", @"Copy Relative Path", @"Move to Main Window"])
+        CHECK(itemTitled(m, FTL(t)) != nil, "the tab menu has %s", t.UTF8String);
+
+    NSPasteboard *pb = [NSPasteboard pasteboardWithUniqueName];
+    fp.pasteboard = pb;
+    invoke(itemTitled(m, FTL(@"Copy Relative Path")));
+    CHECK([[pb stringForType:NSPasteboardTypeString] isEqualToString:@"two.md"], "Copy Relative Path is relative to the panel's folder (%s)",
+          [pb stringForType:NSPasteboardTypeString].UTF8String);
+    invoke(itemTitled(m, FTL(@"Close to the Right")));
+    spin(0.1);
+    CHECK(fp.tabCount == 2 && ![fp.openPaths containsObject:c], "Close to the Right closes the tabs after it");
+
+    // ⇧⌘T brings back what was closed, most recent first.
+    CHECK([fp reopenClosed] && [fp.openPaths containsObject:c], "⇧⌘T reopens the closed tab");
+    invoke(itemTitled([fp menuForTabAtIndex:0], FTL(@"Close Others")));
+    spin(0.1);
+    CHECK(fp.tabCount == 1 && [fp.openPath isEqualToString:a], "Close Others keeps just that tab");
+    [fp reopenClosed]; [fp reopenClosed];
+    CHECK(fp.tabCount == 3, "and both come back (%lu)", (unsigned long)fp.tabCount);
+
+    // ⌘1…⌘8 pick a tab, ⌘9 the last.
+    NSMenuItem *num = [[NSMenuItem alloc] initWithTitle:@"Tab 1" action:@selector(selectTabByNumber:) keyEquivalent:@"1"];
+    num.tag = 1;
+    [fp selectTabByNumber:num];
+    CHECK([fp.openPath isEqualToString:fp.openPaths[0]], "⌘1 is the first tab");
+    num.tag = 9;
+    [fp selectTabByNumber:num];
+    CHECK([fp.openPath isEqualToString:fp.openPaths.lastObject], "⌘9 the last");
+    num.tag = 7;
+    CHECK(![fp validateMenuItem:num], "⌘7 is off with three tabs");
+
+    // The caret line comes back on the next launch.
+    [fp openFile:lines];
+    spin(0.3);
+    [fp goToLine:33];
+    [fp hide];
+    FloatPanel *next = newPanel();
+    next.folder = dir;
+    next.showsPreview = NO;
+    [next restoreTabs];
+    [next show];
+    spin(0.3);
+    [next selectTabAtIndex:(NSInteger)[next.openPaths indexOfObject:lines]];
+    spin(0.3);
+    TextEditorView *ed = findView(next, TextEditorView.class);
+    CHECK(ed.caretLine == 33, "the caret is back on its line after a relaunch (%lu)", (unsigned long)ed.caretLine);
+    [next hide];
+    [next relinquishShortcut];
+
+    // Handing a tab to the main window: it opens there and leaves the panel.
+    [fp show];
+    spin(0.2);
+    NSUInteger before = fp.tabCount;
+    NSInteger iLines = (NSInteger)[fp.openPaths indexOfObject:lines];
+    CHECK([fp moveTabToMainWindow:iLines], "Move to Main Window");
+    CHECK(fp.tabCount == before - 1 && [sentToMain.lastObject isEqualToString:lines], "the file goes to the main window and leaves the panel");
+    while ([fp reopenClosed]) spin(0.05);
+    CHECK(![fp.openPaths containsObject:lines], "moving is not closing: ⇧⌘T doesn't pull it back");
+
+    // Dragged out of the strip and let go over the main window: the same move.
+    __block NSPoint asked = NSZeroPoint;
+    fp.isOverMainWindow = ^BOOL(NSPoint p) { asked = p; return YES; };
+    TabBarView *strip = findView(fp, TabBarView.class);
+    [strip layoutSubtreeIfNeeded];
+    NSRect r = [strip rectForTab:0];
+    NSPoint inWin = [strip convertPoint:NSMakePoint(NSMidX(r), NSMidY(r)) toView:nil];
+    NSPoint outside = NSMakePoint(-80, -80);       // window coordinates beyond the panel's frame
+    NSEvent *(^ev)(NSEventType, NSPoint) = ^NSEvent *(NSEventType t, NSPoint p) {
+        return [NSEvent mouseEventWithType:t location:p modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+                              windowNumber:fp.panel.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1];
+    };
+    NSString *firstPath = fp.openPaths[0];
+    NSUInteger count = fp.tabCount;
+    [strip mouseDown:ev(NSEventTypeLeftMouseDown, inWin)];
+    [strip mouseDragged:ev(NSEventTypeLeftMouseDragged, NSMakePoint(inWin.x + 30, inWin.y))];
+    [strip mouseDragged:ev(NSEventTypeLeftMouseDragged, outside)];
+    [strip mouseUp:ev(NSEventTypeLeftMouseUp, outside)];
+    spin(0.1);
+    CHECK(fp.tabCount == count - 1 && [sentToMain.lastObject isEqualToString:firstPath],
+          "a tab dragged out over the main window moves there (%lu tabs, sent %s)", (unsigned long)fp.tabCount,
+          sentToMain.lastObject.lastPathComponent.UTF8String);
+    CHECK(!NSPointInRect(asked, fp.panel.frame), "asked about a point outside the panel");
+
+    fp.alertHandler = ^NSModalResponse(NSAlert *x) { return NSAlertSecondButtonReturn; };
+    while (fp.tabCount) { [fp closeTabAtIndex:0]; spin(0.05); }
+    [fp hide];
+    [ud removeObjectForKey:@"floatOpenTabs"];
+    [ud removeObjectForKey:@"floatTabLines"];
+    [ud removeObjectForKey:@"floatActiveTab"];
+    [NSFileManager.defaultManager removeItemAtPath:lines error:nil];
+    FTSettings.shared.autoSaveMode = was;
+}
+
+// The tree's menu matches the main window's, side by side appears when the panel is wide enough,
+// a binary property list opens in the panel, and ⌘P picks a file from the panel's folder.
+static void panelParity(NSString *dir) {
+    NSInteger was = FTSettings.shared.autoSaveMode;
+    FTSettings.shared.autoSaveMode = AutoSaveOff;
+    FloatPanel *fp = newPanel();
+    fp.folder = dir;
+    __block NSString *terminalAt = nil;
+    fp.onOpenTerminal = ^(NSString *d) { terminalAt = d; };
+    [fp show];
+    spin(0.3);
+
+    NSMenu *tree = outlineOf(fp).menu;
+    for (NSString *t in @[@"Duplicate", @"Open with Default App", @"Open in Terminal", @"Open in Main Window", @"Copy Relative Path"])
+        CHECK(itemTitled(tree, FTL(t)) != nil, "the tree menu has %s", t.UTF8String);
+    NSString *a = [dir stringByAppendingPathComponent:@"one.md"];
+    NSMenuItem *dup = itemTitled(tree, FTL(@"Duplicate"));
+    dup.representedObject = @[a];
+    CHECK([fp validateMenuItem:dup], "Duplicate is on for a file");
+    invoke(dup);
+    spin(0.2);
+    NSString *copy = [dir stringByAppendingPathComponent:@"one copy.md"];
+    CHECK([NSFileManager.defaultManager fileExistsAtPath:copy], "Duplicate makes “one copy.md” beside it");
+    CHECK([[NSData dataWithContentsOfFile:copy] isEqualToData:[NSData dataWithContentsOfFile:a]], "with the same contents");
+    NSMenuItem *term = itemTitled(tree, FTL(@"Open in Terminal"));
+    term.representedObject = @[a];
+    invoke(term);
+    CHECK([terminalAt isEqualToString:dir], "Open in Terminal asks the main window for a shell in the file's folder (%s)", terminalAt.UTF8String);
+    [NSFileManager.defaultManager removeItemAtPath:copy error:nil];
+
+    // Side by side when wide; the rendered view alone when narrowed, and back again when widened.
+    [fp.panel setFrame:NSMakeRect(fp.panel.frame.origin.x, fp.panel.frame.origin.y, 1000, 560) display:YES];
+    fp.sidebarVisible = NO;
+    spin(0.2);
+    [fp openFile:a];
+    spin(0.3);
+    fp.layout = MarkupSplit;
+    spin(0.3);
+    MarkupContainer *mc = findView(fp, MarkupContainer.class);
+    CHECK(fp.canSplit && fp.effectiveLayout == MarkupSplit, "a wide panel shows source and preview side by side");
+    CHECK(mc.markupLayout == MarkupSplit, "and so does the tab (%ld)", (long)mc.markupLayout);
+    [fp.panel setFrame:NSMakeRect(fp.panel.frame.origin.x, fp.panel.frame.origin.y, 420, 560) display:YES];
+    spin(0.3);
+    CHECK(!fp.canSplit && fp.effectiveLayout == MarkupPreview && mc.markupLayout == MarkupPreview,
+          "narrowed, it falls back to the rendered view (%ld)", (long)mc.markupLayout);
+    CHECK(fp.layout == MarkupSplit, "while remembering the choice");
+    [fp.panel setFrame:NSMakeRect(fp.panel.frame.origin.x, fp.panel.frame.origin.y, 1000, 560) display:YES];
+    spin(0.3);
+    CHECK(mc.markupLayout == MarkupSplit, "and widened, side by side again");
+    fp.showsPreview = YES;
+    CHECK(fp.layout == MarkupPreview, "showsPreview still means the rendered view");
+    fp.sidebarVisible = YES;
+
+    // A binary property list: its tree, read-only, rather than a trip to the main window.
+    NSString *plist = [dir stringByAppendingPathComponent:@"prefs.plist"];
+    NSData *bin = [NSPropertyListSerialization dataWithPropertyList:@{@"name": @"feather", @"size": @3}
+                                                             format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+    [bin writeToFile:plist atomically:YES];
+    __block NSUInteger elsewhere = 0;
+    fp.onOpenElsewhere = ^(NSString *p) { elsewhere++; };
+    [fp openFile:plist];
+    spin(0.3);
+    CHECK(elsewhere == 0 && [fp.openPath isEqualToString:plist], "a binary property list opens in the panel");
+    CHECK(findView(fp, TreePreview.class) != nil, "as a tree");
+    [NSFileManager.defaultManager removeItemAtPath:plist error:nil];
+
+    // ⌘P: a picker over the panel's own folder, attached to the panel.
+    [fp quickOpen:nil];
+    spin(0.5);
+    CHECK(fp.panel.childWindows.count == 1, "⌘P opens a picker on the panel (%lu)", (unsigned long)fp.panel.childWindows.count);
+    [fp hide];
+    spin(0.1);
+    CHECK(fp.panel.childWindows.count == 0, "which goes with the panel");
+
+    while (fp.tabCount) { [fp closeTabAtIndex:0]; spin(0.05); }
+    FTSettings.shared.autoSaveMode = was;
+}
+
 // The panel's state lives in NSUserDefaults, and CFFIXED_USER_HOME does not isolate a binary with
 // no bundle identifier: without this, one run's collapsed sidebar and saved frame are read by the
 // next and the assertions about starting state fail. Every key this test can write is cleared
 // before and after.
 static NSString *const kOurKeys[] = {@"floatFolder", @"floatFolders", @"floatSidebarVisible",
                                      @"floatTreeWidth", @"floatHidesWhenInactive", @"floatShortcut", @"floatShowsPreview",
-                                     @"floatOpenTabs", @"floatActiveTab",
+                                     @"floatOpenTabs", @"floatActiveTab", @"floatTabLines", @"floatLayout", @"editorFontSize",
                                      @"NSWindow Frame FeatherFloat",
                                      @"NSWindow Frame FeatherFloatPersistence"};
 
@@ -1665,6 +2062,10 @@ int main(void) {
             RUN(settingsSection, settingsSection(a, b));
             RUN(treeFileOps, treeFileOps(a));
             RUN(untitledDrafts, untitledDrafts(a));
+            RUN(findGoAndZoomInPanel, findGoAndZoomInPanel(a));
+            RUN(externalChangesInPanel, externalChangesInPanel(a));
+            RUN(tabCommandsInPanel, tabCommandsInPanel(a));
+            RUN(panelParity, panelParity(a));
             RUN(builtLazily, builtLazily());
             RUN(shortcutAfterFirstUse, shortcutAfterFirstUse());
         } @catch (NSException *e) {

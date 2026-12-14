@@ -335,6 +335,15 @@ static NSRect closeRect(NSRect tab) { return NSMakeRect(NSMaxX(tab) - 24, NSMidY
 
 - (void)mouseUp:(NSEvent *)e {
     if (_nativeDrag) { [FTTabDrag finishInteractiveDragWithEvent:e]; return; }
+    if (_dragging && _dragIndex >= 0 && _dragIndex < (NSInteger)_items.count && self.onDragOut && self.window) {
+        NSPoint screen = [self.window convertPointToScreen:e.locationInWindow];
+        NSInteger i = _dragIndex;
+        if (!NSPointInRect(screen, self.window.frame)) {
+            [self clearDragState];
+            self.onDragOut(i, screen);
+            return;
+        }
+    }
     if (_pressClose >= 0) {
         NSInteger i = _pressClose;
         _pressClose = -1;

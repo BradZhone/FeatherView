@@ -24,6 +24,11 @@
 // Legacy terminal tokens and unconfigured bars' onMove reordering remain supported.
 @property (nonatomic, copy) NSString *(^dragTokenForIndex)(NSInteger index);
 @property (nonatomic, copy) void (^dropTerminal)(NSString *dragToken);
+// A tab dragged out of its window and let go elsewhere on screen. YES when it was taken (the tab
+// is then gone from this bar). onDragOut is for a bar that only reorders; onDropOutside for one
+// whose drags carry a token.
+@property (nonatomic, copy) BOOL (^onDragOut)(NSInteger index, NSPoint screenPoint);
+@property (nonatomic, copy) BOOL (^onDropOutside)(NSString *token, BOOL terminal, NSPoint screenPoint);
 - (void)reload;
 - (NSRect)rectForTab:(NSInteger)index;                   // view coordinates
 - (BOOL)updateToken:(NSString *)token terminal:(BOOL)terminal atPoint:(NSPoint)point;

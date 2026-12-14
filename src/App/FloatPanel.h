@@ -1,6 +1,7 @@
 #import <Cocoa/Cocoa.h>
 #import "FileTree.h"
 #import "FileWatcher.h"
+#import "FileKind.h"
 
 // A floating workspace: a small always-on-top panel with its own file tree, on its own folder,
 // independent of the main window's workspace. Shown and hidden with one shortcut, for glancing at
@@ -68,8 +69,8 @@
 // Tabs, one per open file, each with its own editor, undo history and link trail.
 @property (nonatomic, readonly) NSUInteger tabCount;
 @property (nonatomic, readonly) NSArray<NSString *> *openPaths;   // in strip order
-- (void)selectTab:(NSInteger)index;
-- (void)closeTab:(NSInteger)index;         // ⌘W; asks if that tab alone is unsaved
+- (void)selectTabAtIndex:(NSInteger)index;
+- (void)closeTabAtIndex:(NSInteger)index;  // ⌘W; asks if that tab alone is unsaved
 - (void)selectNextTab;                     // ⌃⇥ / ⇧⌘]
 - (void)selectPreviousTab;
 
@@ -82,9 +83,23 @@
 - (BOOL)confirmUnsavedBeforeClosing;      // real files only; drafts are kept for the next launch
 @property (nonatomic, copy) NSModalResponse (^alertHandler)(NSAlert *alert);   // tests
 
-// Source or rendered, never both: the panel is too small to be useful split. Persisted.
-@property (nonatomic) BOOL showsPreview;
+// Source, rendered, or the two side by side. Side by side needs room: in a panel narrower than
+// that it shows the rendered view, and goes back to both when widened. Persisted.
+@property (nonatomic) MarkupLayout layout;
+@property (nonatomic, readonly) MarkupLayout effectiveLayout;     // what the width allows of `layout`
+@property (nonatomic, readonly) BOOL canSplit;
+@property (nonatomic) BOOL showsPreview;                           // layout is not source-only
 - (void)toggleFloatPreview:(id)sender;     // ⇧⌘V inside the panel
+
+// Is this point (screen coordinates) over the main window? A tab let go there moves to it.
+@property (nonatomic, copy) BOOL (^isOverMainWindow)(NSPoint screenPoint);
+// "Open in Terminal": the main window opens a shell in this folder.
+@property (nonatomic, copy) void (^onOpenTerminal)(NSString *directory);
+// Copy Path / Copy Relative Path write here; nil is the general pasteboard. For tests.
+@property (nonatomic, strong) NSPasteboard *pasteboard;
+// The tabs' files against the disk: a clean tab reloads, an unsaved one is told its file changed,
+// one renamed or moved by another app follows it. Also run on the panel's own folder watcher.
+- (void)checkExternalChanges;
 
 // Links in a rendered preview are followed in the panel, which is a trail to walk back along.
 @property (nonatomic, readonly) BOOL canGoBack, canGoForward;
@@ -113,4 +128,21 @@
 // open, not a launcher). Persisted.
 @property (nonatomic) BOOL hidesWhenInactive;
 
+@end
+
+// The menu bar's commands act on the panel while it is the key window: find and replace, go to
+// line, zoom, rotation, PDF pages, tabs, the tree's file commands.
+@interface FloatPanel (Commands)
+@property (nonatomic, readonly) BOOL findBarVisible;
+- (void)showFind:(id)sender;
+- (void)hideFindBar;
+- (void)findNext:(BOOL)backward;
+- (void)goToLine:(NSUInteger)line;         // a page in a PDF
+- (void)zoomBy:(NSInteger)direction;       // +1, -1, 0 = reset
+- (BOOL)reopenClosed;                      // ⇧⌘T; NO when there is nothing to reopen
+- (NSMenu *)menuForTabAtIndex:(NSInteger)index;
+- (void)quickOpen:(id)sender;              // ⌘P over the panel's folder
+// A tab handed to the main window: saved if it has to be, opened there, closed here.
+- (BOOL)moveTabToMainWindow:(NSInteger)index;
+- (BOOL)dragTabOut:(NSInteger)index at:(NSPoint)screenPoint;
 @end

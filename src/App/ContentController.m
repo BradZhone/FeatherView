@@ -11,6 +11,7 @@
 #import "FTTabDrag.h"
 #import "FileOps.h"
 #import "TabBarView.h"
+#import "FindBarView.h"
 #import "MarkupView.h"
 #import "PDFViewer.h"
 #import "TablePreview.h"
@@ -195,14 +196,6 @@ static NSString *sizeString(off_t n) {
 }
 @end
 
-// [查找____] [替换____] [替换] [全部替换] info
-@interface FindBarView : NSView
-@property (nonatomic) NSSearchField *find;
-@property (nonatomic) NSTextField *replace, *info;
-@property (nonatomic) NSButton *one, *all;
-@property (nonatomic) BOOL findOnly;                 // PDF: no replace
-@end
-
 // Status text on the left, the active viewer's tool strip (zoom, pages…) on the right.
 @interface StatusBarView : NSView
 @property (nonatomic) NSTextField *label;
@@ -231,31 +224,7 @@ static NSString *sizeString(off_t n) {
 }
 @end
 
-@implementation FindBarView
-- (BOOL)isFlipped { return YES; }
-- (void)setFindOnly:(BOOL)v {
-    _findOnly = v;
-    _replace.hidden = _one.hidden = _all.hidden = v;
-    [self resizeSubviewsWithOldSize:self.bounds.size];
-}
-- (void)resizeSubviewsWithOldSize:(NSSize)old {
-    if (_findOnly) {
-        CGFloat w = self.bounds.size.width;
-        _find.frame = NSMakeRect(8, 5, MIN(320, w - 120), 22);
-        _info.frame = NSMakeRect(NSMaxX(_find.frame) + 8, 8, MAX(0, w - NSMaxX(_find.frame) - 16), 16);
-        return;
-    }
-    CGFloat w = self.bounds.size.width, pad = 8;
-    CGFloat btns = _one.frame.size.width + _all.frame.size.width + pad, infoW = 90;
-    CGFloat fieldW = MAX(80, MIN(280, (w - btns - infoW - pad * 5) / 2));
-    _find.frame = NSMakeRect(pad, 5, fieldW, 22);
-    _replace.frame = NSMakeRect(NSMaxX(_find.frame) + pad, 5, fieldW, 22);
-    CGFloat x = NSMaxX(_replace.frame) + pad;
-    _one.frame = (NSRect){{x, 3}, _one.frame.size};
-    _all.frame = (NSRect){{NSMaxX(_one.frame) + 4, 3}, _all.frame.size};
-    _info.frame = NSMakeRect(NSMaxX(_all.frame) + pad, 8, MAX(0, w - NSMaxX(_all.frame) - 2 * pad), 16);
-}
-@end
+NSNotificationName const FTZoomDefaultsDidChange = @"FTZoomDefaultsDidChange";
 
 @implementation ContentController {
     CCRootView *_root;
@@ -292,26 +261,8 @@ static NSString *sizeString(off_t n) {
 
 // The find/replace bar is per column; its fields all feed the same actions here.
 - (FindBarView *)makeFindBar {
-    FindBarView *find = [[FindBarView alloc] initWithFrame:NSMakeRect(0, 0, 800, kFindH)];
-    NSSearchField *search = [[NSSearchField alloc] initWithFrame:NSZeroRect];
-    search.placeholderString = FTL(@"Find");
-    search.delegate = self;
-    search.sendsWholeSearchString = YES;
-    NSTextField *replace = [[NSTextField alloc] initWithFrame:NSZeroRect];
-    replace.placeholderString = FTL(@"Replace with");
-    replace.delegate = self;
-    NSButton *one = [NSButton buttonWithTitle:FTL(@"Replace") target:self action:@selector(replaceOne:)];
-    NSButton *all = [NSButton buttonWithTitle:FTL(@"Replace All") target:self action:@selector(replaceAllAction:)];
-    one.controlSize = all.controlSize = NSControlSizeSmall;
-    one.font = all.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
-    [one sizeToFit]; [all sizeToFit];
-    NSTextField *info = [NSTextField labelWithString:@""];
-    info.font = [NSFont systemFontOfSize:11];
-    info.textColor = NSColor.secondaryLabelColor;
-    find.find = search; find.replace = replace; find.one = one; find.all = all; find.info = info;
-    for (NSView *v in @[search, replace, one, all, info]) [find addSubview:v];
-    [find resizeSubviewsWithOldSize:find.bounds.size];
-    find.hidden = YES;
+    FindBarView *find = [FindBarView barWithDelegate:self target:self replaceOne:@selector(replaceOne:) replaceAll:@selector(replaceAllAction:)];
+    find.frame = NSMakeRect(0, 0, 800, kFindH);
     return find;
 }
 
@@ -406,6 +357,7 @@ static NSString *sizeString(off_t n) {
     _followsLinksInPlace = YES;                  // on by default, as the reader expects
     _autoSaveDelay = 1.0;
     _showsMinimap = YES;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(zoomDefaultsChanged:) name:FTZoomDefaultsDidChange object:nil];
 
     _root = [[CCRootView alloc] initWithFrame:NSMakeRect(0, 0, 800, 600)];
     if (@available(macOS 14.0, *)) _root.clipsToBounds = YES;
@@ -1373,6 +1325,17 @@ static BOOL docDirty(Doc *d) { return d.untitled ? untitledHasText(d) : d.savabl
             [self flashStatus:[NSString stringWithFormat:FTL(@"Editor font size %.0f"), TextEditorView.defaultFontSize]];
             break;
         }
+    }
+    [NSNotificationCenter.defaultCenter postNotificationName:FTZoomDefaultsDidChange object:self];
+}
+
+// Another window (the floating workspace) changed a shared size: this one's tabs follow.
+- (void)zoomDefaultsChanged:(NSNotification *)n {
+    if (n.object == self) return;
+    for (Doc *d in _docs) {
+        if (d.editor.fontSize != TextEditorView.defaultFontSize) d.editor.fontSize = TextEditorView.defaultFontSize;
+        if (d.markup.markdownView && d.markup.markdownView.scale != MarkdownPreview.defaultScale) d.markup.markdownView.scale = MarkdownPreview.defaultScale;
+        if (d.markup.htmlView && d.markup.htmlView.zoom != HTMLPreview.defaultZoom) d.markup.htmlView.zoom = HTMLPreview.defaultZoom;
     }
 }
 
@@ -2458,6 +2421,12 @@ static NSString *suggestedName(TextEditorView *ed, NSString *fallback) {
         [me activate:docs[i] focus:YES];
         if (!pinning && me->_panes.count > 1) me->_split.maximized = !me->_split.maximized;
     };
+    tabBar.onDropOutside = ^BOOL(NSString *token, BOOL terminal, NSPoint screen) {
+        ContentController *me = weakSelf;
+        if (!me || terminal || !me->_isOverFloat || !me->_isOverFloat(screen)) return NO;
+        Doc *d = [me docForDropToken:token terminal:NO];
+        return d && [me moveDocToFloat:d];
+    };
     tabBar.menuForIndex = ^NSMenu *(NSInteger i) {
         ContentController *me = weakSelf; if (!me) return nil;
         NSArray<Doc *> *docs = [me docsInPane:(NSInteger)[me->_panes indexOfObject:weakPane]];
@@ -2496,12 +2465,14 @@ static NSString *suggestedName(TextEditorView *ed, NSString *fallback) {
 
 // Save first (the panel reads the file from disk and refuses one the window is still editing), then
 // hand it over and close the tab here — the file is now in the panel, lossless.
-- (void)menuMoveToFloat:(NSMenuItem *)s {
-    Doc *d = s.representedObject;
-    if (!d.path || !_openInFloat) return;
-    if (docDirty(d) && ![self saveDoc:d]) return;
+- (void)menuMoveToFloat:(NSMenuItem *)s { [self moveDocToFloat:s.representedObject]; }
+
+- (BOOL)moveDocToFloat:(Doc *)d {
+    if (!d.path || d.untitled || d.terminal || !_openInFloat || !(_canOpenInFloat && _canOpenInFloat(d.path))) return NO;
+    if (docDirty(d) && ![self saveDoc:d]) return NO;
     _openInFloat(d.path);
     [self closeDoc:d ask:NO];
+    return YES;
 }
 
 - (void)menuClose:(NSMenuItem *)s { [self closeDoc:s.representedObject ask:YES]; }

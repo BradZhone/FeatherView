@@ -12,6 +12,10 @@ All notable changes to FeatherView are documented here. The format is based on [
 - **Tabs.** The context menu adds **Reveal in File Tree**, **Open in Terminal** and **Copy Relative Path**.
 - **Terminal links.** ⌘-click opens a web address, or a file path in the output (relative to the shell's directory) in a tab; `file:12:5` from a compiler opens at that line and column; a workspace folder is shown in the tree. Links are underlined while ⌘ is held. This also works in programs that take the mouse, such as vim or less.
 - **Terminal.** Files dropped onto a terminal, or pasted after copying them in Finder or the tree, are typed as shell-quoted paths. ⌘K clears the screen and scrollback.
+- **Floating workspace: the menu bar works in it.** With the panel in front, the menu bar's commands act on the panel instead of the main window behind it: Find and Replace (⌘F, ⌥⌘F, ⌘G, ⇧⌘G, with the find bar under the panel's tab strip), Go to Line / Page (⌘L), zoom (⌘+ / ⌘- / ⌘0) for text, previews, images and PDFs, Rotate, PDF Thumbnails and Two Pages, Quick Open over the panel's folder (⌘P), Close Other / All Tabs, Reopen Closed Tab (⇧⌘T), ⌘1…⌘9, Show in Finder, Copy Path and Refresh File Tree. A zoom made in either window applies to the other's open tabs too.
+- **Floating workspace: tabs and tree.** The tab strip has a context menu (close others / to the right / all, Reveal in File Tree, Show in Finder, Open in Terminal, Copy Path, Copy Relative Path, Move to Main Window). The tree adds Duplicate, Open with Default App, Open in Terminal (a shell in the main window's terminal panel), Open in Main Window and Copy Relative Path. Each tab's caret line is restored on the next launch.
+- **Floating workspace: moving tabs between windows.** Drag a panel tab out over the main window, or a main-window tab out over the panel, to move the file; **Move to Main Window** on a panel tab does the same. Unsaved edits are saved first.
+- **Floating workspace: side by side and more files.** Source and preview can be shown side by side (⌥⌘V, or the middle segment) when the panel is at least 640 points wide; narrower, it shows the preview and returns to both when widened. Binary property lists open in the panel as a read-only tree.
 
 ### Changed
 
@@ -21,12 +25,16 @@ All notable changes to FeatherView are documented here. The format is based on [
 - A tab follows its file when another app, a shell or Finder renames or moves it (on the same disk), instead of showing it as deleted. A file moved to the Trash still reads as deleted.
 - Tabs of files with the same name show the shortest run of folders that tells them apart (`…/a/x` and `…/b/x`), not just the parent folder.
 - The floating workspace's file tree takes drags, Finder drops and ⌘C / ⌘V like the main window's.
+- The floating workspace reloads a tab whose file another app changed (an unsaved tab keeps its edits and says the file changed), and follows a file renamed or moved elsewhere. It checks when shown, when the app comes to the front, and when its folder changes.
+- In the floating workspace, Esc closes the find bar first, then the panel; ⌘W with no tabs left hides the panel.
 
 ### Fixed
 
 - The floating workspace's shortcut worked once after launch and then never again (since 1.0.1). The launch-time registration's event handler was removed when it handed over to the panel, and later presses went unanswered. One handler now serves every shortcut for the life of the app.
 - With “hide when inactive” on, the floating workspace could vanish the instant it appeared: activating the app hands the keyboard back to the main window a moment after the panel shows, and a late deactivation can follow. Within the show these no longer hide it, and the panel takes the keyboard back.
 - Quitting FeatherView no longer asks you to save a ⌘N draft in the floating workspace. Like the main window's untitled tabs, the draft is kept and comes back on the next launch; only real files with unsaved changes are asked about. Closing a draft's tab still asks.
+- Undo takes back a whole run of typing, including text committed by an input method (Pinyin and the like). Each committed word used to be its own undo step, so undoing Chinese text went back one word at a time. A new line, a caret move or a different kind of edit still starts a new step.
+- With the floating workspace in front, ⌘F, ⌘G, ⌘+ / ⌘- and the View menu's preview, rotation and PDF commands acted on the main window behind it. They now act on the panel.
 - PDF Thumbnails moved from ⌥⌘T to ⌥⌘P. Both it and New Terminal asked for ⌥⌘T, and AppKit kept the shortcut on PDF Thumbnails only, so ⌥⌘T never opened a terminal.
 
 ## [1.0.1] — 2026-12-02

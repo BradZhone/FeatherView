@@ -220,6 +220,35 @@ static void multiCursorTyping(void) {
     [ed displayIfNeeded];
     [ed insertText:@"你" replacementRange:NSMakeRange(NSNotFound, 0)];
     SHOWS(ed, @"a你|\nb你|", "committed text goes to every cursor");
+
+    // Input-method commits are typing: a run of them, mixed with plain keys, is one undo step, not
+    // one per committed word.
+    ed = editor(@"|", nil);
+    type(ed, @"ab");
+    for (NSString *pair in @[@"ni:你", @"hao:好", @"shi jie:世界"]) {
+        NSArray *p = [pair componentsSeparatedByString:@":"];
+        for (NSUInteger i = 1; i <= [p[0] length]; i++)
+            [ed setMarkedText:[p[0] substringToIndex:i] selectedRange:NSMakeRange(i, 0) replacementRange:NSMakeRange(NSNotFound, 0)];
+        [ed insertText:p[1] replacementRange:NSMakeRange(NSNotFound, 0)];
+    }
+    type(ed, @"cd");
+    SHOWS(ed, @"ab你好世界cd|", "typed and composed text");
+    [ed undo:nil];
+    SHOWS(ed, @"|", "one undo takes the whole typed batch back");
+    [ed redo:nil];
+    SHOWS(ed, @"ab你好世界cd|", "and one redo brings it all");
+    // A new line or a caret move still ends the batch.
+    type(ed, @"x");
+    [ed insertNewline:nil];
+    type(ed, @"y");
+    [ed undo:nil];
+    SHOWS(ed, @"ab你好世界cdx\n|", "the line after Return is its own step");
+    [ed moveLeft:nil];
+    [ed moveRight:nil];
+    [ed setMarkedText:@"z" selectedRange:NSMakeRange(1, 0) replacementRange:NSMakeRange(NSNotFound, 0)];
+    [ed insertText:@"字" replacementRange:NSMakeRange(NSNotFound, 0)];
+    [ed undo:nil];
+    SHOWS(ed, @"ab你好世界cdx\n|", "a commit after moving the caret starts a new step");
     // typing over selections
     ed = editor(@"[x|] [y|] [z|]", nil);
     type(ed, @"Q");

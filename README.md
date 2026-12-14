@@ -8,6 +8,7 @@ Markdown, HTML, CSV, JSON, images, PDFs, databases, a terminal and a floating no
 </p>
 
 <p align="center">
+<a href="https://bradzhone.com/en/p/featherview">Website</a> ·
 <a href="https://github.com/BradZhone/FeatherView/releases/latest">Download</a> ·
 <a href="docs/benchmark.md">Benchmark</a> ·
 <a href="docs/architecture.md">Architecture</a> ·
@@ -97,7 +98,7 @@ Up to three editor columns and three terminal columns, each with its own tabs. D
 | SQLite and archives | Read-only tables, views, schema and ad-hoc SQL; zip, tar.gz, 7z, rar, jar, apk, whl, deb, iso listings with single-entry extraction |
 | Terminal | Login shell in a bottom panel or a tab; ANSI 16-color, 256-color and truecolor; mouse reporting, bracketed paste, IME input; ⌘-click opens a web address or a file path (`file:line:col` from a compiler opens at that line); files dropped or pasted in type as quoted paths; ⌘K clears; sessions survive moving between panel and tab |
 | Split view | Up to three editor columns and three terminal columns, each with its own tab strip; drag tabs to split, merge or reorder without losing documents or terminal state |
-| Floating workspace | Global shortcut (default ⇧⌘E), its own folders, tree, tabs and drafts; editing with auto-save; images and PDFs; its tree takes drags, Finder drops and ⌘C / ⌘V; files moved in from the main window's tree or tabs; optional hide on losing focus |
+| Floating workspace | Global shortcut (default ⇧⌘E), its own folders, tree, tabs and drafts; editing with auto-save; find and replace, go to line, zoom; source, preview or side by side; images, PDFs and binary property lists; its tree takes drags, Finder drops and ⌘C / ⌘V; tabs move between it and the main window by dragging; optional hide on losing focus |
 | Workspace | File tree that follows outside changes, multi-selection and batch operations; drag to move (⌥ copies), drop from Finder to copy in, ⌘C / ⌘V, Duplicate; Open in Terminal, Copy Relative Path, Reveal in File Tree from a tab; tabs follow files renamed or moved by other apps; same-name tabs show the folders that tell them apart; files dropped elsewhere on the window open; Quick Open (⌘P), workspace search with regex and include/exclude scopes, untitled drafts, session restore, light/dark/system appearance, auto-save |
 | Languages | English and Simplified Chinese, chosen from the system language |
 
@@ -144,7 +145,7 @@ open -a FeatherView ~/projects/my-app
 
 Each file opens in the view that suits it. **View → Preview** (⇧⌘V), **Side-by-Side Preview** (⌥⌘V) and **Source Only** switch between the rendered and source forms of Markdown, HTML, tables and JSON.
 
-**Floating workspace.** Press ⇧⌘E (or choose **View → Floating Workspace**), then pick a folder from the panel's header. Right-click a file, folder or tab in the main window and choose **Open in Floating Workspace** / **Move to Floating Workspace** to send it over. Esc or the shortcut hides the panel.
+**Floating workspace.** Press ⇧⌘E (or choose **View → Floating Workspace**), then pick a folder from the panel's header. Right-click a file, folder or tab in the main window and choose **Open in Floating Workspace** / **Move to Floating Workspace** to send it over, or drag a tab out of one window onto the other. While the panel is in front, the menu bar (find, go to line, zoom, tabs, Quick Open) acts on the panel. Esc or the shortcut hides the panel.
 
 **Columns.** ⌘\\ splits the editor and ⌃1 / ⌃2 / ⌃3 focus a column. Double-click a tab, or press ⌃⌘M, to let the focused column take most of the width; dragging a divider sets the widths by hand.
 
@@ -171,7 +172,7 @@ Each file opens in the view that suits it. **View → Preview** (⇧⌘V), **Sid
 | Show hidden files | ⇧⌘. | Zoom in / out / reset | ⌘= / ⌘- / ⌘0 |
 | Open as text / hex | ⌥⌘1 / ⌥⌘2 | Settings | ⌘, |
 
-Inside the floating workspace: ⌘N new draft, ⇧⌘N new folder, ⌘S save, ⌥⌘S save all, ⌘W close tab, ⌃⇥ or ⇧⌘] / ⇧⌘[ next / previous tab, ⇧⌘V source / preview, ⌘B sidebar, ⌘[ / ⌘] back / forward, Esc hide.
+Inside the floating workspace: ⌘N new draft, ⇧⌘N new folder, ⌘S save, ⌥⌘S save all, ⌘W close tab, ⇧⌘T reopen it, ⌘1…⌘9 go to a tab, ⌃⇥ or ⇧⌘] / ⇧⌘[ next / previous tab, ⌘F / ⌥⌘F find / replace, ⌘L go to line, ⌘P quick open, ⌘+ / ⌘- zoom, ⇧⌘V source / preview, ⌥⌘V side by side, ⌘B sidebar, ⌘[ / ⌘] back / forward, Esc close the find bar, then hide.
 
 ## Configuration
 

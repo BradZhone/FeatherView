@@ -108,6 +108,12 @@ static NSView *targetForEvent(NSEvent *event) {
             [(TabBarView *)target acceptToken:token terminal:terminal atPoint:point];
         else if (event && [target isKindOfClass:FTTabDropView.class])
             [(FTTabDropView *)target acceptToken:token terminal:terminal atPoint:point];
+        // Let go outside the source window: over another of the app's windows, say. Only the
+        // source knows whether anything there takes a tab.
+        else if (event && !target && source.onDropOutside && event.window) {
+            NSPoint screen = [event.window convertPointToScreen:event.locationInWindow];
+            if (!NSPointInRect(screen, event.window.frame)) source.onDropOutside(token, terminal, screen);
+        }
     } @finally {
         [self clearTarget];
         [source finishTabDrag];

@@ -178,6 +178,20 @@ static const CGFloat kSidebarW = 260;
         AppDelegate *me = weakSelf;
         [me->_content checkExternalChanges];
     };
+    // The other way: a panel tab let go over the main window, and the panel's "Open in Terminal",
+    // which opens a shell in the main window's terminal panel.
+    _float.isOverMainWindow = ^BOOL(NSPoint screen) {
+        AppDelegate *me = weakSelf;
+        return me && me->_win.isVisible && NSPointInRect(screen, me->_win.frame);
+    };
+    _float.onOpenTerminal = ^(NSString *dir) {
+        AppDelegate *me = weakSelf;
+        if (!me) return;
+        if (!me->_win.isVisible) { [me mainWindowWillReappear]; [me->_win makeKeyAndOrderFront:nil]; }
+        [NSApp activateIgnoringOtherApps:YES];
+        [me->_win makeKeyAndOrderFront:nil];
+        [me->_content openTerminalAt:dir asTab:NO];
+    };
     _float.onMoved = ^(NSString *from, NSString *to) {
         AppDelegate *me = weakSelf;
         if (!me) return;
@@ -573,6 +587,12 @@ static const CGFloat kSidebarW = 260;
         if (!me) return;
         [me.floatPanel openFile:p];
         [me.floatPanel show];
+    };
+    // A tab dragged out of the main window and let go over the floating workspace moves there. The
+    // panel isn't built for the question: if it doesn't exist, it isn't on screen.
+    _content.isOverFloat = ^BOOL(NSPoint screen) {
+        AppDelegate *me = weakSelf;
+        return me && me->_float.visible && NSPointInRect(screen, me->_float.panel.frame);
     };
     _content.onRevealInTree = ^(NSString *p) {
         AppDelegate *me = weakSelf;
