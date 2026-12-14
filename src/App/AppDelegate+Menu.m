@@ -344,10 +344,11 @@ static __weak NSResponder *gFocusOverride;
     if (_tree.rootPath) [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[[NSURL fileURLWithPath:_tree.rootPath]]];
 }
 
-// Commands the floating workspace has no answer for. A nil-target menu item reaches this delegate
-// whatever window is in front, so with the panel focused ⌥⌘T opened a terminal in the main window
-// and ⌘\ split its editor — work done somewhere the reader wasn't looking. Those items are turned
-// off instead, which also stops their shortcuts.
+// Commands the floating workspace has no answer for. The panel answers most of the menu bar itself
+// (it is its window's delegate, ahead of this one in the responder chain); the rest would reach this
+// delegate and act on the main window — ⌥⌘T opening a terminal there, ⌘\ splitting its editor —
+// work done somewhere the reader wasn't looking. Those items are turned off instead, which also
+// stops their shortcuts.
 - (BOOL)floatPanelHasNoAnswerFor:(SEL)a {
     // The gate: only while the panel is the window in front, so a nil-target command routes to it.
     if (!_float.visible || !_float.panel.isKeyWindow) return NO;
@@ -360,18 +361,15 @@ static __weak NSResponder *gFocusOverride;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         mainWindowOnly = @[
-            // terminals, columns, tabs and the workspace all belong to the main window
-            @"newTerminal:", @"openTerminalHere:", @"toggleTerminalPanel:",
+            // terminals, columns, the workspace and its search belong to the main window; what the
+            // panel does itself (find, zoom, its tabs and tree) is answered by FloatPanel+Commands
+            @"newTerminal:", @"toggleTerminalPanel:",
             @"splitEditor:", @"focusPane:", @"toggleMaximizeSplit:",
-            @"closeTab:", @"closeOtherTabs:", @"closeAllTabs:", @"reopenClosedTab:",
-            @"nextTab:", @"previousTab:", @"firstTab:", @"lastTab:", @"pinPreviewTab:",
+            @"firstTab:", @"lastTab:", @"pinPreviewTab:",
             @"openFolder:", @"switchWorkspace:", @"openRecent:", @"clearRecent:",
-            @"quickOpen:", @"searchWorkspace:", @"showFilesTab:", @"toggleFileSidebar:",
-            @"newFile:", @"newWindow:", @"splitPreview:", @"togglePreviewFullScreen:",
-            @"saveAllDocuments:", @"revealRootInFinder:", @"renameItem:", @"trashItem:", @"duplicateItem:",
-            @"copyItemPath:", @"copyItemRelativePath:", @"openItemsInDefaultApp:", @"promptGoToLine:", @"showReplace:",
-            @"viewAuto:", @"viewText:", @"viewHex:", @"viewQuickLook:",
-            @"togglePDFThumbsAction:", @"togglePDFTwoPagesAction:", @"openInDefaultApp:",
+            @"searchWorkspace:", @"nextSearchResult:", @"previousSearchResult:",
+            @"newWindow:", @"togglePreviewFullScreen:", @"revealRootInFinder:",
+            @"viewAuto:", @"viewText:", @"viewHex:", @"viewQuickLook:", @"openInDefaultApp:",
         ];
     });
     return [mainWindowOnly containsObject:NSStringFromSelector(a)];

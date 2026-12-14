@@ -563,3 +563,7 @@
 "A folder can’t be copied into itself" = "文件夹不能拷贝到自身之中";
 "%@ copy" = "%@ 副本";
 "%@ copy %lu" = "%@ 副本 %lu";
+"Move to Main Window" = "移到主窗口";
+"Open in Main Window" = "在主窗口中打开";
+"Binary property list (read-only)" = "二进制属性列表（只读）";
+"“%@” changed on disk; your unsaved edits are kept" = "“%@”已在磁盘上更改；你未保存的修改已保留";

@@ -831,7 +831,7 @@ static void linksTabsAndMoves(AppDelegate *app, NSString *root) {
     CHECK([fp dropPaths:@[there] into:dest copy:YES] && [fm fileExistsAtPath:[dest stringByAppendingPathComponent:@"README copy.md"]],
           "copying into the same folder makes a copy");
     CHECK(fp.tree.onDrop != nil, "the panel's tree takes drops");
-    while (fp.tabCount) [fp closeTab:0];
+    while (fp.tabCount) [fp closeTabAtIndex:0];
     [app->_content closeAllWithoutAsking];
 }
 

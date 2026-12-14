@@ -1,4 +1,6 @@
-#import "FloatPanel.h"
+#import "FloatPanel+Private.h"
+#import "FindBarView.h"
+#import "QuickPicker.h"
 #import "Localization.h"
 #import "FileIcons.h"
 #import "FileKind.h"
@@ -8,6 +10,8 @@
 #import "PieceTable.h"
 #import "MarkupView.h"
 #import "ImageViewer.h"
+#import "TreePreview.h"
+#import "JSONTree.h"
 #import "PDFViewer.h"
 #import "TabBarView.h"
 #import "FileOps.h"
@@ -16,25 +20,11 @@
 static const CGFloat kTreeW = 200;        // the sidebar's width inside the panel
 static const CGFloat kHeaderH = 28;
 static const CGFloat kTabH = 26;      // the panel's strip, a little tighter than the window's
+static const CGFloat kFindH = 32;
+// Source and preview side by side only when each half still has room for a line of text.
+static const CGFloat kSplitMinWidth = 640;
 static NSString *const kDefaultFrameName = @"FeatherFloat";
 static const NSInteger kTreeMenuTag = 0x5107;    // a context-menu item stamped with its clicked paths
-
-// Esc and ⌘B have to work while the tree has the keyboard, so the panel takes them before the
-// responder chain: an NSOutlineView swallows Esc, and nothing in the panel is in a menu yet.
-@interface FloatPanelWindow : NSPanel
-@property (nonatomic, copy) void (^onEscape)(void);
-@property (nonatomic, copy) void (^onToggleSidebar)(void);
-@property (nonatomic, copy) void (^onSave)(void);
-@property (nonatomic, copy) void (^onTogglePreview)(void);
-@property (nonatomic, copy) void (^onBack)(void);
-@property (nonatomic, copy) void (^onForward)(void);
-@property (nonatomic, copy) void (^onCloseTab)(void);
-@property (nonatomic, copy) void (^onSaveAll)(void);
-@property (nonatomic, copy) void (^onNextTab)(void);
-@property (nonatomic, copy) void (^onPreviousTab)(void);
-@property (nonatomic, copy) void (^onNewFile)(void);
-@property (nonatomic, copy) void (^onNewFolder)(void);
-@end
 
 @implementation FloatPanelWindow
 - (BOOL)canBecomeKeyWindow { return YES; }      // a utility panel would otherwise refuse the keyboard
@@ -108,26 +98,6 @@ static const NSInteger kTreeMenuTag = 0x5107;    // a context-menu item stamped 
 }
 @end
 
-// One open file in the panel: its editor, the container rendering it, and the trail of links
-// followed from it. Each tab keeps its own, so switching tabs doesn't reload or lose a position.
-@interface FloatDoc : NSObject
-@property (nonatomic, strong) TextEditorView *editor;
-@property (nonatomic, strong) MarkupContainer *markup;
-@property (nonatomic, copy) NSString *path;
-@property (nonatomic, strong) NSMutableArray<NSString *> *back, *forward;
-@property (nonatomic) NSTimeInterval lastEditAt;        // for the auto-save delay
-@property (nonatomic) NSUInteger savedEditCount;        // what was last written out
-@property (nonatomic, strong) NSDate *diskStamp;        // the file's time when last read or written
-@property (nonatomic) NSUInteger lastSeenEditCount;    // to tell a text change from a caret move
-@property (nonatomic) BOOL renderStale;                // edited since the rendered view last drew
-// An image or PDF has no editor: it shows a read-only view instead of editor + container.
-@property (nonatomic, strong) NSView *mediaView;
-@property (nonatomic, copy) NSString *mediaInfo;       // what the media view puts in the status bar
-// A ⌘N draft: path is a backup file, title is "Untitled-N", and ⌘S asks where to put it for real.
-@property (nonatomic) BOOL untitled;
-@property (nonatomic, copy) NSString *title;
-@end
-
 @implementation FloatDoc
 - (instancetype)init {
     if ((self = [super init])) { _back = [NSMutableArray array]; _forward = [NSMutableArray array]; }
@@ -137,41 +107,12 @@ static const NSInteger kTreeMenuTag = 0x5107;    // a context-menu item stamped 
 
 // Unsaved for the tab dot and close prompt: a draft counts the moment it has any text (its backup is
 // current, but it has never been saved anywhere the reader chose), a real file when the editor is.
-static BOOL floatDocDirty(FloatDoc *d) {
+BOOL FloatDocDirty(FloatDoc *d) {
     if (d.untitled) return d.editor.contentLength > 0;
     return d.editor.isDirty;
 }
 
-@implementation FloatPanel {
-    FloatPanelWindow *_panel;
-    // Backing store is NSUserDefaults for these, so both accessors are written by hand.
-    FloatSplitView *_split;
-    NSView *_sidebar, *_content;
-    NSTextField *_placeholder;
-    NSScrollView *_treeScroll;
-    FileOutlineView *_outline;
-    NSMenu *_treeMenu;
-    NSButton *_sidebarButton;
-    NSPopUpButton *_folderPopup;
-    NSButton *_chooseButton;
-    FileTree *_tree;
-    FileWatcher *_watcher;
-    CGFloat _treeWidth;
-    NSRunningApplication *_cameFrom;         // whoever was in front when the panel was shown
-    FTHotKey *_hotKey;
-    NSTextField *_status;
-    NSSegmentedControl *_modeSwitch, *_historyControl;
-    // The open files and which one is on show.
-    NSMutableArray<FloatDoc *> *_docs;
-    FloatDoc *_active;
-    TabBarView *_tabBar;
-    NSTimer *_autoSaveTimer;
-    BOOL _shortcutRelinquished;
-    NSString *_frameName;
-    BOOL _restoring;      // reopening last session's tabs: open from disk, never bounce elsewhere
-    NSInteger _modalDepth; // a runModal alert / save panel of ours is up: don't let hide-on-blur take it down
-    NSTimeInterval _shownAt;   // uptime of the last show, so the show's own focus moves don't count as blur
-}
+@implementation FloatPanel
 
 @synthesize autoSaveDelay = _autoSaveDelay;
 @dynamic sidebarVisible, hidesWhenInactive;    // read from and written to NSUserDefaults / the views
@@ -196,10 +137,13 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     [self applyShortcut];
     NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
     [nc addObserver:self selector:@selector(settingsChanged:) name:FTSettingsDidChange object:nil];
+    [nc addObserver:self selector:@selector(zoomDefaultsChanged:) name:FTZoomDefaultsDidChange object:nil];
     // Hide-on-blur: any other window of the app taking the keyboard (the main window on another
     // display), the app losing focus, or the reader switching desktop.
     [nc addObserver:self selector:@selector(otherWindowBecameKey:) name:NSWindowDidBecomeKeyNotification object:nil];
     [nc addObserver:self selector:@selector(appResignedActive:) name:NSApplicationDidResignActiveNotification object:nil];
+    // Coming back from another app is when a file is most likely to have changed under a tab.
+    [nc addObserver:self selector:@selector(appBecameActive:) name:NSApplicationDidBecomeActiveNotification object:nil];
     [NSWorkspace.sharedWorkspace.notificationCenter addObserver:self selector:@selector(activeSpaceChanged:)
                                                            name:NSWorkspaceActiveSpaceDidChangeNotification object:nil];
     return self;
@@ -227,13 +171,14 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     _panel.delegate = self;
     _panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
     __weak FloatPanel *weakSelf = self;
-    _panel.onEscape = ^{ [weakSelf hide]; };
+    // Esc puts the find bar away first, then the panel.
+    _panel.onEscape = ^{ FloatPanel *me = weakSelf; if (me.findBarVisible) [me hideFindBar]; else [me hide]; };
     _panel.onToggleSidebar = ^{ [weakSelf toggleFloatSidebar:nil]; };
     _panel.onSave = ^{ [weakSelf save]; };
     _panel.onTogglePreview = ^{ [weakSelf toggleFloatPreview:nil]; };
     _panel.onBack = ^{ [weakSelf goBack]; };
     _panel.onForward = ^{ [weakSelf goForward]; };
-    _panel.onCloseTab = ^{ FloatPanel *me = weakSelf; [me closeTab:me->_tabBar.selectedIndex]; };
+    _panel.onCloseTab = ^{ [weakSelf closeTab:nil]; };
     _panel.onSaveAll = ^{ [weakSelf saveAll]; };
     _panel.onNextTab = ^{ [weakSelf selectNextTab]; };
     _panel.onPreviousTab = ^{ [weakSelf selectPreviousTab]; };
@@ -307,14 +252,23 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     [_content addSubview:_chooseButton];
 
     _docs = [NSMutableArray array];
+    _closed = [NSMutableArray array];
     _tabBar = [[TabBarView alloc] initWithFrame:NSMakeRect(0, 0, _content.bounds.size.width, kTabH)];
     _tabBar.autoresizingMask = NSViewWidthSizable;
     __weak FloatPanel *weakTabs = self;
-    _tabBar.onSelect = ^(NSInteger i) { [weakTabs selectTab:i]; };
-    _tabBar.onClose = ^(NSInteger i) { [weakTabs closeTab:i]; };
+    _tabBar.onSelect = ^(NSInteger i) { [weakTabs selectTabAtIndex:i]; };
+    _tabBar.onClose = ^(NSInteger i) { [weakTabs closeTabAtIndex:i]; };
     _tabBar.onMove = ^(NSInteger from, NSInteger to) { [weakTabs moveTabFrom:from to:to]; };
+    _tabBar.menuForIndex = ^NSMenu *(NSInteger i) { return [weakTabs menuForTabAtIndex:i]; };
+    // Dropped outside the panel, over the main window: the file moves there.
+    _tabBar.onDragOut = ^BOOL(NSInteger i, NSPoint screenPoint) { return [weakTabs dragTabOut:i at:screenPoint]; };
     _tabBar.hidden = YES;
     [_content addSubview:_tabBar];
+
+    // Under the tab strip, as in the main window's columns; one for the panel, following its tab.
+    _findBar = [FindBarView barWithDelegate:self target:self replaceOne:@selector(replaceOne:) replaceAll:@selector(replaceAllAction:)];
+    _findBar.frame = NSMakeRect(0, kTabH, _content.bounds.size.width, kFindH);
+    [_content addSubview:_findBar];
 
     // One line along the bottom: the file's name, whether it is unsaved, and the caret position —
     // the same facts the main window's status bar carries, in the room a panel has.
@@ -346,13 +300,16 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     // Source / rendered and the trail through followed links live in a strip at the top of the
     // content area, not in the title bar: a utility window's is 19 points tall, which no segmented
     // control fits inside — they were drawn clipped against its edges.
+    // The same three as the main window's switch; the middle one only when the panel is wide enough.
     _modeSwitch = [NSSegmentedControl segmentedControlWithImages:@[
         [NSImage imageWithSystemSymbolName:@"doc.plaintext" accessibilityDescription:FTL(@"Source")],
+        [NSImage imageWithSystemSymbolName:@"rectangle.split.2x1" accessibilityDescription:FTL(@"Side by Side (⌥⌘V)")],
         [NSImage imageWithSystemSymbolName:@"eye" accessibilityDescription:FTL(@"Preview")]]
         trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(modeSwitchChanged:)];
     _modeSwitch.controlSize = NSControlSizeSmall;
     [_modeSwitch setToolTip:FTL(@"Source") forSegment:0];
-    [_modeSwitch setToolTip:FTL(@"Preview (⇧⌘V)") forSegment:1];
+    [_modeSwitch setToolTip:FTL(@"Side by Side (⌥⌘V)") forSegment:1];
+    [_modeSwitch setToolTip:FTL(@"Preview (⇧⌘V)") forSegment:2];
     [_modeSwitch sizeToFit];
     _modeSwitch.hidden = YES;
     [_content addSubview:_modeSwitch];
@@ -381,6 +338,11 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
 - (void)settingsChanged:(NSNotification *)n {
     _tree.showHidden = FTSettings.shared.showHidden;
     [_tree reload];
+    // Word wrap, indent guides and whitespace are the editor's, here as in the main window.
+    for (FloatDoc *d in _docs) {
+        d.editor.wordWrap = FTSettings.shared.wordWrap;
+        [d.editor setNeedsDisplay:YES];
+    }
     // The shortcut and the folder list can be changed in the settings window; the panel follows.
     if (![_hotKey.shortcut isEqualToString:self.shortcut]) [self applyShortcut];
     if (_folder.length && ![self.folders containsObject:_folder] && self.folders.count)
@@ -508,8 +470,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
 #pragma mark Tree file operations
 
 // The same actions the main window's tree offers, so the panel's tree is not a read-only list:
-// create, rename, trash, and the two that only point elsewhere. New file / folder also answer
-// ⌥⌘N-less here — there is no menu bar reaching the panel — so they live only in this menu.
+// create, rename, duplicate, trash, and the ones that point elsewhere.
 - (NSMenu *)buildTreeMenu {
     _treeMenu = [[NSMenu alloc] initWithTitle:@""];
     _treeMenu.delegate = self;
@@ -518,10 +479,16 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
         {FTL(@"New Folder…"), @selector(floatNewFolder:)},
         {nil, NULL},
         {FTL(@"Rename…"), @selector(renameItem:)},
+        {FTL(@"Duplicate"), @selector(duplicateItem:)},
         {FTL(@"Move to Trash"), @selector(trashItem:)},
         {nil, NULL},
         {FTL(@"Show in Finder"), @selector(floatRevealItem:)},
+        {FTL(@"Open with Default App"), @selector(openItemsInDefaultApp:)},
+        {FTL(@"Open in Terminal"), @selector(openTerminalHere:)},
+        {FTL(@"Open in Main Window"), @selector(openInMainWindow:)},
+        {nil, NULL},
         {FTL(@"Copy Path"), @selector(floatCopyItemPath:)},
+        {FTL(@"Copy Relative Path"), @selector(copyItemRelativePath:)},
     };
     for (size_t i = 0; i < sizeof items / sizeof *items; i++) {
         if (!items[i].title) { [_treeMenu addItem:NSMenuItem.separatorItem]; continue; }
@@ -533,12 +500,14 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     return _treeMenu;
 }
 
-// A context-menu item carries its clicked paths; the keyboard (Return, ⌘⌫) carries none, so those
-// fall back to the tree's selection.
+// A context-menu item carries its clicked paths; the keyboard (Return, ⌘⌫) and the menu bar carry
+// none, so those fall back to the tree's selection, and then to the file on show.
 - (NSArray<NSString *> *)treeTargets:(id)sender {
     if ([sender isKindOfClass:NSMenuItem.class] && [sender tag] == kTreeMenuTag)
         return [sender representedObject] ?: @[];
-    return _tree.selectedPaths;
+    NSArray *sel = _tree.selectedPaths;
+    if (sel.count) return sel;
+    return _active.path && !_active.untitled ? @[_active.path] : @[];
 }
 - (NSString *)treeTarget:(id)sender { return [self treeTargets:sender].firstObject; }
 
@@ -553,6 +522,8 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
 }
 
 - (BOOL)validateMenuItem:(NSMenuItem *)mi {
+    NSInteger command = [self validateCommand:mi];
+    if (command >= 0) return command == 1;
     SEL a = mi.action;
     NSArray<NSString *> *targets = [self treeTargets:mi];
     NSString *first = targets.firstObject;
@@ -714,10 +685,9 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
 - (BOOL)closeTabsWithin:(NSString *)path {
     for (FloatDoc *d in _docs.copy) {
         if (!d.path || !(([d.path isEqualToString:path]) || FOPathIsWithin(d.path, path))) continue;
-        NSInteger i = (NSInteger)[_docs indexOfObject:d];
         if (d.editor.isDirty && ![self confirmUnsavedDoc:d]) return NO;
-        d.editor = nil;     // already asked; closeTab: must not ask again
-        [self closeTab:i];
+        [self closeDoc:d ask:NO];     // already asked
+        [_closed removeObject:d.path];  // going to the Trash: nothing to reopen
     }
     return YES;
 }
@@ -738,7 +708,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
 #pragma mark Showing a file in the panel
 
 - (NSString *)openPath { return _active.untitled ? nil : _active.path; }
-- (BOOL)dirty { for (FloatDoc *d in _docs) if (floatDocDirty(d)) return YES; return NO; }
+- (BOOL)dirty { for (FloatDoc *d in _docs) if (FloatDocDirty(d)) return YES; return NO; }
 - (NSUInteger)tabCount { return _docs.count; }
 - (NSArray<NSString *> *)openPaths {
     NSMutableArray *out = [NSMutableArray array];
@@ -753,12 +723,13 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     return nil;
 }
 
-// Text, the markup kinds, and read-only images and PDFs are shown here. Anything else — a video, a
-// spreadsheet, an archive — needs a viewer the panel doesn't carry and goes to the main window.
+// Text, the markup kinds, and read-only images, PDFs and binary property lists are shown here.
+// Anything else — a video, a spreadsheet, an archive, a database — needs a viewer the panel doesn't
+// carry (and the memory it costs) and goes to the main window.
 - (BOOL)canShowInPanel:(NSString *)path {
     if (FKMarkupKind(path) != MarkupNone) return YES;
     ViewerKind k = FKGuessKind(path);
-    return k == ViewerText || k == ViewerImage || k == ViewerPDF;
+    return k == ViewerText || k == ViewerImage || k == ViewerPDF || k == ViewerTree;
 }
 
 - (BOOL)canShow:(NSString *)path { return path.length && [self canShowInPanel:path]; }
@@ -792,7 +763,8 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
         // It passed canShowInPanel: but couldn't be built — an image or PDF that won't decode, or a
         // locked PDF. The text path already handed those to the main window; this covers the media
         // ones, so the click isn't silently dropped.
-        if (FKGuessKind(path) == ViewerImage || FKGuessKind(path) == ViewerPDF)
+        ViewerKind k = FKGuessKind(path);
+        if (k == ViewerImage || k == ViewerPDF || k == ViewerTree)
             [self bounceElsewhere:path];
         return;
     }
@@ -804,8 +776,9 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
 // A new tab's editor and rendered view. nil when the file turns out not to be text after all.
 - (FloatDoc *)buildDocFor:(NSString *)path {
     // Images and PDFs are read-only, so they skip the editor and get a plain viewer.
-    ViewerKind k = FKMarkupKind(path) == MarkupNone ? FKGuessKind(path) : ViewerText;
-    if (k == ViewerImage || k == ViewerPDF) return [self buildMediaDocFor:path kind:k];
+    // A binary property list has a .plist name like a text one: its header decides.
+    ViewerKind k = FKMarkupKind(path) == MarkupNone || FKGuessKind(path) == ViewerTree ? FKGuessKind(path) : ViewerText;
+    if (k == ViewerImage || k == ViewerPDF || k == ViewerTree) return [self buildMediaDocFor:path kind:k];
 
     NSStringEncoding enc = NSUTF8StringEncoding;
     NSString *err = nil;
@@ -824,6 +797,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     d.savedEditCount = d.editor.editCount;
     d.lastSeenEditCount = d.editor.editCount;
     d.diskStamp = [NSFileManager.defaultManager attributesOfItemAtPath:path error:nil][NSFileModificationDate];
+    d.fileRef = [NSURL fileURLWithPath:path].fileReferenceURL;
     __weak FloatPanel *weak = self;
     __weak FloatDoc *weakDoc = d;
     d.editor.onChange = ^{ [weak docChanged:weakDoc]; };
@@ -848,11 +822,20 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
         if (failed) return nil;
         view = iv;
         info = iv.info;
-    } else {
+    } else if (kind == ViewerPDF) {
         PDFPreview *pv = [[PDFPreview alloc] initWithFrame:_content.bounds path:path];
         if (!pv || pv.isLocked) return nil;    // unreadable, or password-protected: the main window has the prompt
         view = pv;
         info = pv.info;
+    } else {
+        // A binary property list: the same read-only tree as the main window's.
+        NSData *data = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:nil];
+        id obj = data ? [NSPropertyListSerialization propertyListWithData:data options:NSPropertyListImmutable format:NULL error:nil] : nil;
+        if (!obj) return nil;
+        TreePreview *t = [[TreePreview alloc] initWithFrame:_content.bounds];
+        [t setRoot:JSONFromPropertyList(obj)];
+        view = t;
+        info = FTL(@"Binary property list (read-only)");
     }
     FloatDoc *d = [FloatDoc new];
     d.path = path;
@@ -860,6 +843,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     d.mediaView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     d.mediaInfo = info;
     d.diskStamp = [NSFileManager.defaultManager attributesOfItemAtPath:path error:nil][NSFileModificationDate];
+    d.fileRef = [NSURL fileURLWithPath:path].fileReferenceURL;
     __weak FloatPanel *weak = self;
     __weak FloatDoc *weakDoc = d;
     if ([view isKindOfClass:ImagePreviewView.class]) {
@@ -868,6 +852,14 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
             FloatPanel *me = weak;
             if (!me) return;
             weakDoc.mediaInfo = weakIv.info;
+            if (weakDoc == me->_active) [me docChanged:weakDoc];
+        };
+    } else if ([view isKindOfClass:PDFPreview.class]) {
+        __weak PDFPreview *weakPv = (PDFPreview *)view;      // the page and zoom in the status line
+        ((PDFPreview *)view).onChange = ^{
+            FloatPanel *me = weak;
+            if (!me) return;
+            weakDoc.mediaInfo = weakPv.info;
             if (weakDoc == me->_active) [me docChanged:weakDoc];
         };
     }
@@ -892,11 +884,13 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     [d.markup ensurePreview];
     [self applyMode];
     [self layoutContent];
+    if (d.restoreLine && d.editor) { [d.editor gotoLine:d.restoreLine]; [d.markup editorScrolled]; }
+    d.restoreLine = 0;
     [self docChanged:d];
     [self syncHistory];
     [self reloadTabs];
     if (_tree.rootPath && d.path) [_tree revealPath:d.path];
-    if (_panel.isVisible) [_panel makeFirstResponder:d.mediaView ?: d.markup.focusView];
+    if (_panel.isVisible) [_panel makeFirstResponder:self.focusViewOfActive];
 }
 
 // Switching a tab's file in place, for a followed link: the same views are reused, so nothing
@@ -933,7 +927,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
         TabItem *t = [TabItem new];
         t.title = d.untitled ? (d.title ?: @"") : (d.path.lastPathComponent ?: @"");
         if (!d.untitled && d.path) t.subtitle = folders[d.path];
-        t.dirty = floatDocDirty(d);
+        t.dirty = FloatDocDirty(d);
         t.toolTip = d.untitled ? FTL(@"New document (⌘S to choose where to save)") : d.path.stringByAbbreviatingWithTildeInPath;
         t.missing = !d.untitled && d.path.length && ![NSFileManager.defaultManager fileExistsAtPath:d.path];
         [items addObject:t];
@@ -954,8 +948,14 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     // Every tab, drafts included: a draft's backup path stands in for it and is recognised on the
     // way back. The active index is over this same all-tabs list.
     NSMutableArray<NSString *> *paths = [NSMutableArray array];
-    for (FloatDoc *d in _docs) if (d.path) [paths addObject:d.path];
+    NSMutableArray<NSNumber *> *lines = [NSMutableArray array];     // where each caret was, 1-based
+    for (FloatDoc *d in _docs) {
+        if (!d.path) continue;
+        [paths addObject:d.path];
+        [lines addObject:@(d.restoreLine ?: d.editor ? d.editor.caretLine : 0)];
+    }
     [ud() setObject:paths forKey:@"floatOpenTabs"];
+    [ud() setObject:lines forKey:@"floatTabLines"];
     [ud() setInteger:_active ? (NSInteger)[_docs indexOfObject:_active] : -1 forKey:@"floatActiveTab"];
 }
 
@@ -975,11 +975,17 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     if (!paths.count) return;
     NSInteger active = [ud() objectForKey:@"floatActiveTab"] ? [ud() integerForKey:@"floatActiveTab"] : -1;
     NSString *activePath = (active >= 0 && active < (NSInteger)paths.count) ? paths[(NSUInteger)active] : nil;
+    NSArray *lines = [ud() arrayForKey:@"floatTabLines"];
     _restoring = YES;
-    for (NSString *p in paths) {
+    for (NSUInteger i = 0; i < paths.count; i++) {
+        NSString *p = paths[i];
         if (![NSFileManager.defaultManager fileExistsAtPath:p]) continue;
         if ([self isUntitledBackup:p]) [self restoreUntitledFrom:p];      // a draft, not a user file
         else [self openFile:p];
+        // The caret goes back where it was, once the tab is first on show.
+        FloatDoc *d = [self isUntitledBackup:p] ? _docs.lastObject : [self docForPath:p];
+        if (d.editor && i < lines.count && [lines[i] isKindOfClass:NSNumber.class] && [lines[i] unsignedIntegerValue] > 1)
+            d.restoreLine = [lines[i] unsignedIntegerValue];
     }
     _restoring = NO;
     FloatDoc *d = activePath ? [self docByPath:activePath] : nil;
@@ -1010,20 +1016,31 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     }
 }
 
-- (void)selectTab:(NSInteger)i {
+- (void)selectTabAtIndex:(NSInteger)i {
     if (i >= 0 && i < (NSInteger)_docs.count) [self activateDoc:_docs[(NSUInteger)i]];
 }
 
 // Closing asks only about this tab's own unsaved work, and only when auto-save is off: with it on
 // the file is already written out.
-- (void)closeTab:(NSInteger)i {
+- (void)closeTabAtIndex:(NSInteger)i {
     if (i < 0 || i >= (NSInteger)_docs.count) return;
-    FloatDoc *d = _docs[(NSUInteger)i];
-    if (floatDocDirty(d) && ![self confirmUnsavedDoc:d]) return;
+    [self closeDoc:_docs[(NSUInteger)i] ask:YES];
+}
+
+// NO when the reader kept it (cancelled the unsaved-changes question).
+- (BOOL)closeDoc:(FloatDoc *)d ask:(BOOL)ask {
+    NSUInteger i = [_docs indexOfObject:d];
+    if (i == NSNotFound) return YES;
+    if (ask && FloatDocDirty(d) && ![self confirmUnsavedDoc:d]) return NO;
     [d.markup removeFromSuperview];
     [d.mediaView removeFromSuperview];
     if (d.untitled && d.path.length) [NSFileManager.defaultManager removeItemAtPath:d.path error:nil];   // drop its backup
-    [_docs removeObjectAtIndex:(NSUInteger)i];
+    else if (d.path.length) {                       // ⇧⌘T brings it back
+        [_closed removeObject:d.path];
+        [_closed addObject:d.path];
+        if (_closed.count > 30) [_closed removeObjectAtIndex:0];
+    }
+    [_docs removeObjectAtIndex:i];
     if (_active == d) {
         _active = nil;
         FloatDoc *next = _docs.count ? _docs[MIN((NSUInteger)i, _docs.count - 1)] : nil;
@@ -1031,6 +1048,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
         else { [self applyMode]; [self docChanged:nil]; [self syncHistory]; }
     }
     [self reloadTabs];
+    return YES;
 }
 
 - (void)selectNextTab {
@@ -1053,44 +1071,66 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     [self reloadTabs];
 }
 
-// Source or rendered. A kind with no source worth editing (a table, a notebook) still gets both,
-// as in the main window; what the panel never does is show them side by side.
+// Source, rendered, or both. A kind with no source worth editing (a table, a notebook) still gets
+// all three, as in the main window; side by side only while the panel has the width for it.
 - (void)applyMode {
-    _modeSwitch.selectedSegment = self.showsPreview ? 1 : 0;
-    // No source/preview switch for an image or PDF, or for a kind with nothing to render.
+    MarkupLayout l = self.effectiveLayout;
+    _modeSwitch.selectedSegment = l == MarkupSource ? 0 : l == MarkupSplit ? 1 : 2;
+    [_modeSwitch setEnabled:self.canSplit forSegment:1];
+    // No switch for an image, a PDF or a tree, or for a kind with nothing to render.
     _modeSwitch.hidden = _active == nil || _active.mediaView != nil || _active.markup.kind == MarkupNone;
     if (!_active.markup) return;
-    BOOL preview = self.showsPreview && _active.markup.kind != MarkupNone;
-    _active.markup.markupLayout = preview ? MarkupPreview : MarkupSource;
+    if (_active.markup.kind == MarkupNone) l = MarkupSource;
+    if (_active.markup.markupLayout != l) _active.markup.markupLayout = l;
     // A preview that already exists is not re-rendered by the layout switch — only a freshly built
     // one is. Edits made in the source view would otherwise appear only after leaving the file and
     // coming back, which is when the container is rebuilt.
-    if (preview && _active.renderStale) {
+    if (l != MarkupSource && _active.renderStale) {
         [_active.markup refreshNow];
         _active.renderStale = NO;
     }
+    [self syncFindBar];
     [self layoutContent];
 }
 
-- (BOOL)showsPreview {
-    NSNumber *v = [ud() objectForKey:@"floatShowsPreview"];
-    return v ? v.boolValue : YES;              // reading is what the panel is for
+- (MarkupLayout)layout {
+    NSNumber *l = [ud() objectForKey:@"floatLayout"];
+    if (l && l.integerValue >= MarkupSource && l.integerValue <= MarkupPreview) return (MarkupLayout)l.integerValue;
+    NSNumber *v = [ud() objectForKey:@"floatShowsPreview"];     // before side by side existed
+    return (v ? v.boolValue : YES) ? MarkupPreview : MarkupSource;   // reading is what the panel is for
 }
 
-- (void)setShowsPreview:(BOOL)on {
-    [ud() setBool:on forKey:@"floatShowsPreview"];
+- (void)setLayout:(MarkupLayout)l {
+    [ud() setInteger:l forKey:@"floatLayout"];
     [self applyMode];
 }
 
-- (void)toggleFloatPreview:(id)sender { self.showsPreview = !self.showsPreview; }
-- (void)modeSwitchChanged:(NSSegmentedControl *)c { self.showsPreview = c.selectedSegment == 1; }
+- (BOOL)canSplit { return _content.bounds.size.width >= kSplitMinWidth; }
+- (MarkupLayout)effectiveLayout {
+    MarkupLayout l = self.layout;
+    return l == MarkupSplit && !self.canSplit ? MarkupPreview : l;
+}
+
+// The panel was resized or the sidebar moved: side by side may have become possible, or not.
+- (void)followWidth {
+    MarkupLayout want = _active.markup.kind == MarkupNone ? MarkupSource : self.effectiveLayout;
+    if ((_active.markup && _active.markup.markupLayout != want) || [_modeSwitch isEnabledForSegment:1] != self.canSplit) [self applyMode];
+}
+
+- (BOOL)showsPreview { return self.layout != MarkupSource; }
+- (void)setShowsPreview:(BOOL)on { self.layout = on ? MarkupPreview : MarkupSource; }
+
+- (void)toggleFloatPreview:(id)sender { self.layout = self.effectiveLayout == MarkupPreview ? MarkupSource : MarkupPreview; }
+- (void)modeSwitchChanged:(NSSegmentedControl *)c {
+    self.layout = c.selectedSegment == 0 ? MarkupSource : c.selectedSegment == 1 ? MarkupSplit : MarkupPreview;
+}
 
 - (void)docChanged:(FloatDoc *)d {
     if (d && d == _active && d.mediaView) {
         _status.stringValue = [NSString stringWithFormat:@"%@   %@", d.path.lastPathComponent ?: @"", d.mediaInfo ?: @""];
     } else if (d && d == _active) {
         NSString *name = d.untitled ? (d.title ?: @"") : (d.path.lastPathComponent ?: @"");
-        _status.stringValue = [NSString stringWithFormat:@"%@%@   %@", floatDocDirty(d) ? @"● " : @"",
+        _status.stringValue = [NSString stringWithFormat:@"%@%@   %@", FloatDocDirty(d) ? @"● " : @"",
                                name, d.editor.statusText];
     } else if (!_active) {
         _status.stringValue = @"";
@@ -1111,15 +1151,18 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     // A tab's dirty dot lives in the strip, so the strip is redrawn on every change.
     if (d && d.editor) {
         NSUInteger i = [_docs indexOfObject:d];
-        if (i != NSNotFound && i < _tabBar.items.count && _tabBar.items[i].dirty != floatDocDirty(d)) [self reloadTabs];
+        if (i != NSNotFound && i < _tabBar.items.count && _tabBar.items[i].dirty != FloatDocDirty(d)) [self reloadTabs];
     }
     [self updateFolderTitle];
 }
 
 // A temporary line; the file's own status comes back on the next change.
-- (void)flash:(NSString *)message {
+- (void)flash:(NSString *)message { [self showMessage:message warning:YES]; }
+- (void)note:(NSString *)message { [self showMessage:message warning:NO]; }
+
+- (void)showMessage:(NSString *)message warning:(BOOL)warning {
     if (!message.length) return;
-    _status.stringValue = [@"⚠️ " stringByAppendingString:message];
+    _status.stringValue = warning ? [@"⚠️ " stringByAppendingString:message] : message;
     NSString *shown = _status.stringValue;
     __weak FloatPanel *weak = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -1136,12 +1179,12 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
 - (BOOL)confirmUnsavedBeforeClosing {
     [self backupUntitledDrafts];
     [self persistTabs];
-    for (FloatDoc *d in _docs.copy) if (!d.untitled && floatDocDirty(d) && ![self confirmUnsavedDoc:d]) return NO;
+    for (FloatDoc *d in _docs.copy) if (!d.untitled && FloatDocDirty(d) && ![self confirmUnsavedDoc:d]) return NO;
     return YES;
 }
 
 - (BOOL)confirmUnsavedDoc:(FloatDoc *)doc {
-    if (!floatDocDirty(doc)) return YES;
+    if (!FloatDocDirty(doc)) return YES;
     NSAlert *a = [NSAlert new];
     a.messageText = doc.untitled
         ? [NSString stringWithFormat:FTL(@"Save “%@”?"), doc.title ?: @""]
@@ -1171,6 +1214,8 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     }
     d.savedEditCount = d.editor.editCount;
     d.diskStamp = [NSFileManager.defaultManager attributesOfItemAtPath:d.path error:nil][NSFileModificationDate];
+    d.fileRef = [NSURL fileURLWithPath:d.path].fileReferenceURL;     // a save may have replaced the file
+    d.changedOnDisk = NO;
     [self docChanged:d];
     [self reloadTabs];
     // The main window keeps the file's modification time to refuse overwriting a file changed
@@ -1245,6 +1290,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     d.title = nil;
     d.savedEditCount = d.editor.editCount;
     d.diskStamp = [NSFileManager.defaultManager attributesOfItemAtPath:dest error:nil][NSFileModificationDate];
+    d.fileRef = [NSURL fileURLWithPath:dest].fileReferenceURL;
     // A markup file only gets its container built for the right kind at open time; a draft was plain
     // text. Rebuild the tab against its real path so ".md" gains a preview.
     if (FKMarkupKind(dest) != FKMarkupKind(backup ?: @"")) [self rebuildDoc:d];
@@ -1381,6 +1427,70 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     for (FloatDoc *d in _docs.copy) [self autoSaveDoc:d];
 }
 
+#pragma mark Changes made elsewhere
+
+- (void)appBecameActive:(NSNotification *)n { if (_docs.count) [self checkExternalChanges]; }
+
+- (void)checkExternalChanges {
+    BOOL changed = NO;
+    NSFileManager *fm = NSFileManager.defaultManager;
+    for (FloatDoc *d in _docs.copy) {
+        if (d.untitled || !d.path.length) continue;
+        NSDictionary *attrs = [fm attributesOfItemAtPath:d.path error:nil];
+        if (!attrs) {
+            NSString *now = [self movedPathOf:d];
+            if (now) { [self retargetDocsFrom:d.path to:now]; changed = YES; }
+            else changed = YES;            // gone: the strip marks the tab as missing
+            continue;
+        }
+        NSDate *mt = attrs[NSFileModificationDate];
+        if (!mt || !d.diskStamp || [mt isEqualToDate:d.diskStamp]) continue;
+        if (FloatDocDirty(d)) {
+            // Unsaved work is never replaced; the reader is told once, and ⌘S decides.
+            if (!d.changedOnDisk) {
+                d.changedOnDisk = YES;
+                [self flash:[NSString stringWithFormat:FTL(@"“%@” changed on disk; your unsaved edits are kept"), d.path.lastPathComponent]];
+            }
+            continue;
+        }
+        [self reloadFromDisk:d modified:mt];
+        changed = YES;
+    }
+    if (changed) [self reloadTabs];
+}
+
+// Where a tab's file went when another app, a shell or Finder renamed or moved it: the same file
+// (by its id) under a new path. Not when it went to the Trash — that reads as deleted.
+- (NSString *)movedPathOf:(FloatDoc *)d {
+    NSString *now = d.fileRef.filePathURL.path.stringByStandardizingPath;
+    if (!now.length || [now isEqualToString:d.path.stringByStandardizingPath]) return nil;
+    if (![NSFileManager.defaultManager fileExistsAtPath:now]) return nil;
+    NSURLRelationship rel = NSURLRelationshipOther;
+    if ([NSFileManager.defaultManager getRelationship:&rel ofDirectory:NSTrashDirectory inDomain:0
+                                          toItemAtURL:[NSURL fileURLWithPath:now] error:nil] && rel == NSURLRelationshipContains) return nil;
+    if ([now rangeOfString:@"/.Trash/"].location != NSNotFound || [now rangeOfString:@"/.Trashes/"].location != NSNotFound) return nil;
+    return now;
+}
+
+// A clean tab takes the new contents, keeping its caret line; an image, PDF or tree is rebuilt.
+- (void)reloadFromDisk:(FloatDoc *)d modified:(NSDate *)mt {
+    if (!d.editor) { [self rebuildDoc:d]; return; }
+    NSStringEncoding enc = NSUTF8StringEncoding;
+    NSString *err = nil;
+    NSData *data = FKLoadTextAllowingNUL(d.path, &enc, NO, &err);
+    if (!data) return;
+    NSUInteger line = d.editor.caretLine;
+    if (![d.editor loadData:data path:d.path encoding:enc]) return;
+    if (line > 1) [d.editor gotoLine:line];
+    d.savedEditCount = d.editor.editCount;
+    d.lastSeenEditCount = d.editor.editCount;
+    d.diskStamp = mt;
+    d.changedOnDisk = NO;
+    if (d == _active) { [d.markup refreshNow]; d.renderStale = NO; }
+    else d.renderStale = YES;
+    [self docChanged:d];
+}
+
 #pragma mark Links and the trail through them
 
 // A link is followed inside the tab it was clicked in, so a chain of links leaves one tab behind
@@ -1493,6 +1603,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     _watcher = [[FileWatcher alloc] initWithRoot:_folder onChange:^{
         FloatPanel *me = weak;
         [me->_tree refreshInBackground];
+        [me checkExternalChanges];
     }];
 }
 
@@ -1516,11 +1627,14 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     [NSApp activateIgnoringOtherApps:YES];
     [_panel makeKeyAndOrderFront:nil];
     if (_tree.rootPath) [_tree refreshInBackground];
+    [self checkExternalChanges];
     if (self.sidebarVisible) [_panel makeFirstResponder:_outline];
 }
 
 - (void)hide {
     [self flushAutoSave];               // going away counts as a focus change
+    [_picker dismiss];
+    [self persistTabs];                 // with the carets as they are now
     [_panel saveFrameUsingName:_frameName];
     [_panel orderOut:nil];
     // Back to the app the reader came from. Without this, hiding the panel leaves FeatherView
@@ -1561,7 +1675,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
 // window from it; hiding then would pull that dialog's host out from under it. An attached sheet is
 // checked directly rather than counted, so nothing can be left behind to switch hide-on-blur off;
 // the counter only covers the synchronous runModal paths, where it is paired on the stack.
-- (BOOL)ownDialogIsUp { return _modalDepth > 0 || _panel.attachedSheet != nil; }
+- (BOOL)ownDialogIsUp { return _modalDepth > 0 || _panel.attachedSheet != nil || _picker != nil; }
 
 // The reader went somewhere else on purpose: another window, another app, another desktop. The
 // panel goes, and nobody else is activated — handing focus back to the app it came from would pull
@@ -1578,7 +1692,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
 
 - (void)otherWindowBecameKey:(NSNotification *)n {
     NSWindow *w = n.object;
-    if (w == _panel || w.sheetParent == _panel) return;
+    if (w == _panel || w.sheetParent == _panel || w.parentWindow == _panel) return;   // ⌘P's picker is the panel's
     if ([self reclaimKeyAfterShow]) return;
     [self hideForBlur];
 }
@@ -1593,6 +1707,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
 - (void)windowDidResize:(NSNotification *)n {
     if (!_sidebar.hidden) _treeWidth = _sidebar.frame.size.width;
     [self layoutContent];
+    [self followWidth];
 }
 
 // Top to bottom on the right: the tab strip with the mode and history controls at its right end,
@@ -1622,7 +1737,9 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
 
     _status.frame = NSMakeRect(8, c.size.height - statusH, MAX(0, c.size.width - 16), statusH - 2);
     _status.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-    NSRect body = NSMakeRect(0, tabH, c.size.width, MAX(0, c.size.height - tabH - statusH));
+    CGFloat findH = _findBar.hidden ? 0 : kFindH;
+    _findBar.frame = NSMakeRect(0, tabH, c.size.width, kFindH);
+    NSRect body = NSMakeRect(0, tabH + findH, c.size.width, MAX(0, c.size.height - tabH - findH - statusH));
     _active.markup.frame = body;
     _active.mediaView.frame = body;
     _placeholder.frame = body;
@@ -1704,6 +1821,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
 }
 
 - (void)splitViewDidResizeSubviews:(NSNotification *)n {
+    [self followWidth];
     if (_sidebar.hidden) return;
     CGFloat w = _sidebar.frame.size.width;
     if (w > 0) { _treeWidth = w; [ud() setDouble:w forKey:@"floatTreeWidth"]; }
