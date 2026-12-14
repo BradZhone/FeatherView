@@ -6,6 +6,8 @@ All notable changes to FeatherView are documented here. The format is based on [
 
 ## [Unreleased]
 
+## [1.0.2] — 2026-12-14
+
 ### Added
 
 - **File tree.** Drag files and folders onto another folder to move them, with open tabs (and unsaved edits) following; hold ⌥ to copy instead. Files dropped from Finder are copied in. ⌘C puts the selected files on the pasteboard and ⌘V copies files into the selected folder. New context-menu items: **Open in Terminal**, **Open with Default App**, **Copy Relative Path** and **Duplicate** ("name copy", as in Finder). Nothing is ever overwritten; a name already taken is reported. Dragging out of the tree to Finder or another app copies, never moves.
@@ -243,6 +245,7 @@ First packaged release. The project was renamed **FeatherView**.
 - Multi-selection and batch operations in the file tree; SVG and TypeScript detection; new icon and colour scheme.
 - Native Markdown rendering, HTML preview, image, PDF and hex viewers, minimap, auto-save, session restore.
 
+[1.0.2]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.2
 [1.0.1]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.1
 [1.0.0]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.0
 [0.21.0]: https://github.com/BradZhone/FeatherView/releases/tag/v0.21.0
