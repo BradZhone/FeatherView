@@ -398,9 +398,13 @@ static NSString *plain(id s) { return [s isKindOfClass:NSAttributedString.class]
         return;
     }
     if (single && [self autoPairInsert:s]) return;
+    // An input method's commit (pinyin → 你好) is typing too: it joins the run around it, so one undo
+    // takes back the whole batch rather than one committed word at a time. A paste-sized insertion
+    // or one with a line break stays a step of its own.
+    BOOL typed = single || (wasMarked && ![s containsString:@"\n"] && ![s containsString:@"\r"]);
     [self editCursors:^NSRange(Sel sel, NSString **t, NSInteger *a, NSInteger *c) { *t = s; return SelRange(sel); }
-                 kind:single ? GroupTyping : GroupOther];
-    if (!single) _coalesceBroken = YES;
+                 kind:typed ? GroupTyping : GroupOther];
+    if (!typed) _coalesceBroken = YES;
 }
 
 - (void)setMarkedText:(id)string selectedRange:(NSRange)sel replacementRange:(NSRange)rr {
