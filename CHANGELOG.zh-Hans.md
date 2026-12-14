@@ -6,6 +6,8 @@
 
 ## [未发布]
 
+## [1.0.2] — 2026-12-14
+
 ### 新增
 
 - **文件树**：把文件或文件夹拖到另一个文件夹即可移动，已打开的标签页（包括未保存的修改）随之更新；按住 ⌥ 改为拷贝。从访达拖入的文件会被拷贝进来。⌘C 把选中的文件放到剪贴板，⌘V 把文件拷贝到选中的文件夹。右键菜单新增“在终端中打开”“用默认应用打开”“拷贝相对路径”和“复制”（生成“名称 副本”，与访达一致）。任何操作都不会覆盖已有文件，重名时会提示。从文件树拖到访达或其他应用时只拷贝、不移动。
@@ -243,6 +245,7 @@
 - 文件树多选与批量操作；SVG 与 TypeScript 文件识别；新图标与配色。
 - 原生 Markdown 渲染、HTML 预览、图片、PDF 与十六进制查看器、小地图、自动保存、会话恢复。
 
+[1.0.2]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.2
 [1.0.1]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.1
 [1.0.0]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.0
 [0.21.0]: https://github.com/BradZhone/FeatherView/releases/tag/v0.21.0
