@@ -13,7 +13,8 @@
 @property (nonatomic, readonly) NSButton *remoteImagesBox;
 @property (nonatomic, readonly) NSButton *autoCloseBox;
 @property (nonatomic, readonly) NSTextField *alwaysHiddenField, *searchSkippedField;
-@property (nonatomic, readonly) NSPopUpButton *appearancePopup, *autoSavePopup;
+@property (nonatomic, readonly) NSPopUpButton *appearancePopup, *autoSavePopup, *languagePopup;
+@property (nonatomic, readonly) NSTextField *languageNote;      // "shown from the next launch"
 @property (nonatomic, readonly) NSButton *floatHidesBox, *floatAddButton, *floatRemoveButton;
 @property (nonatomic, readonly) NSTableView *floatFolderTable;
 @property (nonatomic, readonly) FTShortcutField *floatShortcutField;

@@ -6,6 +6,14 @@ All notable changes to FeatherView are documented here. The format is based on [
 
 ## [Unreleased]
 
+### Added
+
+- **Nine more languages**: Traditional Chinese, Japanese, Korean, German, French, Spanish, Portuguese (Brazil), Russian and Italian, for the whole interface and the README. FeatherView picks the first of its languages in the system's language order; **Settings → Language** sets one for FeatherView alone (shown from the next launch, with **Reopen Now** to restart straight away). The choice is the same one System Settings → Language & Region → Applications makes, so the two stay in step.
+
+### Changed
+
+- The Settings window scrolls when it is taller than the screen, instead of running off its top edge.
+
 ## [1.0.2] — 2026-12-14
 
 ### Added

@@ -261,12 +261,29 @@ static const CGFloat kSidebarW = 260;
     });
 }
 
+// Settings → Language → Reopen Now: an ordinary quit (unsaved files are asked about, and cancelling
+// keeps the app open as before), then the same bundle is opened again once this process is gone.
+- (void)relaunchApp:(id)sender {
+    _relaunchOnQuit = YES;
+    [NSApp terminate:sender];
+}
+
+- (void)applicationWillTerminate:(NSNotification *)n {
+    if (!_relaunchOnQuit) return;
+    NSTask *t = [NSTask new];
+    t.executableURL = [NSURL fileURLWithPath:@"/bin/sh"];
+    // The pid and path go in as arguments, never into the script text.
+    t.arguments = @[@"-c", @"while kill -0 \"$1\" 2>/dev/null; do sleep 0.1; done; exec /usr/bin/open \"$2\"", @"relaunch",
+                    @(NSProcessInfo.processInfo.processIdentifier).stringValue, NSBundle.mainBundle.bundlePath];
+    [t launchAndReturnError:nil];
+}
+
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
     // The panel's own file is asked about too: it is a separate editor, and ⌘Q would otherwise
     // drop its changes without a word. Only when it exists — nil answers NO and would cancel.
-    if (_float && ![_float confirmUnsavedBeforeClosing]) return NSTerminateCancel;
+    if (_float && ![_float confirmUnsavedBeforeClosing]) { _relaunchOnQuit = NO; return NSTerminateCancel; }
     if (!_sessionSaved) {
-        if (![_content confirmCloseAll]) return NSTerminateCancel;
+        if (![_content confirmCloseAll]) { _relaunchOnQuit = NO; return NSTerminateCancel; }
         [self saveSession];
     }
     if ([TSession shutdownAllSessionsWithTimeout:3.0]) return NSTerminateNow;

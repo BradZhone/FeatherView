@@ -38,11 +38,11 @@ English is the development language, and the English text is the key.
 
 1. Wrap every user-visible string in `FTL(@"…")`. Use title case for menu items and buttons, and sentence case for labels, hints and messages, following the macOS Human Interface Guidelines.
 2. For text containing a count, use `FTLP(count, @"%lu file", @"%lu files")`. English uses the first form for exactly one.
-3. Add the translation to `Resources/zh-Hans.lproj/Localizable.strings`. `scripts/l10n.py --missing` prints the keys that still need a translation, as ready-to-fill `.strings` lines.
+3. Add a translation to every `Resources/<lang>.lproj/Localizable.strings` (all languages except English). `scripts/l10n.py --missing` prints the keys that still need a translation, as ready-to-fill `.strings` lines.
 4. Keep the format specifiers of the key and the translation identical. Use positional specifiers (`%1$@`, `%2$@`) when the languages order the arguments differently.
 5. Run `make test`. `scripts/l10n.py` fails on missing or unused translations, mismatched specifiers, and Chinese text in the sources outside the string tables.
 
-To add a language, create `Resources/<lang>.lproj/Localizable.strings` and `InfoPlist.strings`, add the language code to `CFBundleLocalizations` in `Info.plist`, and run `make test`.
+To add a language, create `Resources/<lang>.lproj/Localizable.strings`, add the language code to `CFBundleLocalizations` in `Info.plist` and to `FTSettings.languages` (with its own name in `nameOfLanguage:`), add a `README.<lang>.md` and its link to the language bar of every README, and run `make test`.
 
 ## Releases
 

@@ -38,11 +38,11 @@ scripts/bench.sh 3 20 > results.tsv   # 与 VS Code、Zed、Chrome 的资源占�
 
 1. 所有用户可见的字符串都用 `FTL(@"…")` 包裹。遵循 macOS 人机界面指南：菜单项与按钮使用标题式大写（Title Case），标签、提示与消息使用句子式大写（Sentence case）。
 2. 含有数量的文字使用 `FTLP(count, @"%lu file", @"%lu files")`，英文在数量恰好为 1 时使用第一种形式。
-3. 在 `Resources/zh-Hans.lproj/Localizable.strings` 中添加译文。`scripts/l10n.py --missing` 会以可直接填写的 `.strings` 格式列出尚未翻译的键。
+3. 在每个 `Resources/<语言代码>.lproj/Localizable.strings`（英文以外的所有语言）中添加译文。`scripts/l10n.py --missing` 会以可直接填写的 `.strings` 格式列出尚未翻译的键。
 4. 键与译文的格式说明符必须一致。若两种语言的参数顺序不同，请使用位置说明符（`%1$@`、`%2$@`）。
 5. 运行 `make test`。如果缺少翻译、存在未使用的翻译、格式说明符不一致，或源码中在字符串表之外出现中文，`scripts/l10n.py` 会报错。
 
-新增一种语言时，创建 `Resources/<语言代码>.lproj/Localizable.strings` 与 `InfoPlist.strings`，将语言代码加入 `Info.plist` 的 `CFBundleLocalizations`，然后运行 `make test`。
+新增一种语言时，创建 `Resources/<语言代码>.lproj/Localizable.strings`，将语言代码加入 `Info.plist` 的 `CFBundleLocalizations` 和 `FTSettings.languages`（并在 `nameOfLanguage:` 中写上该语言自己的名称），添加 `README.<语言代码>.md` 并在每份 README 的语言栏中加入链接，然后运行 `make test`。
 
 ## 发布
 

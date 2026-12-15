@@ -567,3 +567,7 @@
 "Open in Main Window" = "在主窗口中打开";
 "Binary property list (read-only)" = "二进制属性列表（只读）";
 "“%@” changed on disk; your unsaved edits are kept" = "“%@”已在磁盘上更改；你未保存的修改已保留";
+"System (%@)" = "跟随系统（%@）";
+"Shown from the next time FeatherView opens." = "下次打开 FeatherView 时生效。";
+"Reopen Now" = "立即重新打开";
+"Language:" = "语言：";

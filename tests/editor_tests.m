@@ -2995,8 +2995,45 @@ static void localization(NSString *dir) {
     JSONParse([@"{\"a\" 1}" dataUsingEncoding:NSUTF8StringEncoding], &err);
     CHECK([err isEqual:@"第 1 行第 6 列：属性名后面缺少 :"], "parser messages are translated too: %s", err.UTF8String);
     [t closeAllWithoutAsking];
+
+    // Every language the app offers has a table, Info.plist lists it, and its menus come out in it.
+    NSArray *listed = [NSDictionary dictionaryWithContentsOfFile:@"Info.plist"][@"CFBundleLocalizations"];
+    for (NSString *code in FTSettings.languages) {
+        CHECK([listed containsObject:code], "Info.plist lists %s", code.UTF8String);
+        CHECK(![[FTSettings nameOfLanguage:code] isEqual:code], "%s has a name of its own", code.UTF8String);
+        if ([code isEqual:@"en"]) continue;
+        NSString *lproj = [NSString stringWithFormat:@"Resources/%@.lproj", code];
+        CHECK([NSFileManager.defaultManager fileExistsAtPath:[lproj stringByAppendingPathComponent:@"Localizable.strings"]], "%s has a table", code.UTF8String);
+        FTSetLocalizationFolder(lproj);
+        CHECK(![FTL(@"Save All") isEqual:@"Save All"], "%s translates the menus (%s)", code.UTF8String, FTL(@"Save All").UTF8String);
+        AppDelegate *other = [AppDelegate new];
+        [other buildMenu];
+        NSArray *titles = menuTitles(NSApp.mainMenu);
+        CHECK(titles.count > 2 && ![titles containsObject:@"Edit"], "%s menus: %s", code.UTF8String, [titles componentsJoinedByString:@", "].UTF8String);
+    }
     FTSetLocalizationFolder(nil);
     [en buildMenu];
+
+    // Settings → Language: system first, then each language in its own name; choosing one is kept as
+    // the app's AppleLanguages, and choosing System removes it again.
+    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+    SettingsWindow *sw = SettingsWindow.shared;
+    [sw reloadFromSettings];
+    NSPopUpButton *lp = sw.languagePopup;
+    CHECK(lp.numberOfItems == (NSInteger)FTSettings.languages.count + 2, "the language menu: system, a separator, %lu languages (%ld items)",
+          (unsigned long)FTSettings.languages.count, (long)lp.numberOfItems);
+    CHECK([lp.itemArray.firstObject.representedObject isEqual:@""] && [lp.selectedItem.representedObject isEqual:@""], "System is first, and chosen");
+    CHECK([lp indexOfItemWithTitle:@"日本語"] >= 0 && [lp indexOfItemWithTitle:@"Deutsch"] >= 0, "languages are named in their own language");
+    CHECK(sw.languageNote.hidden, "nothing to say while the choice is what's shown");
+    [lp selectItemAtIndex:[lp indexOfItemWithTitle:@"日本語"]];
+    [lp sendAction:lp.action to:lp.target];
+    CHECK([FTSettings.shared.language isEqual:@"ja"], "choosing 日本語 keeps it (%s)", FTSettings.shared.language.UTF8String);
+    CHECK([[ud arrayForKey:@"AppleLanguages"].firstObject isEqual:@"ja"], "as this app's AppleLanguages, which macOS reads at launch");
+    CHECK(!sw.languageNote.hidden, "and says it shows from the next launch");
+    FTSettings.shared.language = @"";
+    CHECK([FTSettings.shared.language isEqual:@""], "System removes the app's own choice again");
+    CHECK(![[ud arrayForKey:@"AppleLanguages"].firstObject isEqual:@"ja"], "and its AppleLanguages");
+    CHECK(sw.languageNote.hidden && [lp.selectedItem.representedObject isEqual:@""], "and the window follows");
     editingShortcuts(dir);
 }
 

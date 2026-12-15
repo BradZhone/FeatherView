@@ -4,10 +4,19 @@
 #import "ShortcutField.h"
 #import "HotKey.h"
 
+// Laid out from the top, so a settings page taller than the screen scrolls from its first row.
+@interface FTSettingsPage : NSView
+@end
+@implementation FTSettingsPage
+- (BOOL)isFlipped { return YES; }
+@end
+
 @implementation SettingsWindow {
     NSButton *_showHiddenBox, *_gitignoreBox, *_minimapBox, *_wrapBox, *_remoteBox, *_closeBox, *_guidesBox, *_spaceBox;
     NSTextField *_alwaysHiddenField, *_searchSkippedField;
-    NSPopUpButton *_appearancePopup, *_autoSavePopup;
+    NSPopUpButton *_appearancePopup, *_autoSavePopup, *_languagePopup;
+    NSTextField *_languageNote;
+    NSButton *_relaunchButton;
     // The floating workspace
     NSButton *_floatHideBox, *_floatAddButton, *_floatRemoveButton;
     NSTableView *_floatFolderTable;
@@ -61,6 +70,20 @@ static NSStackView *column(NSArray<NSView *> *views) {
     _appearancePopup = [NSPopUpButton new];
     [_appearancePopup addItemsWithTitles:@[FTL(@"System"), FTL(@"Light"), FTL(@"Dark")]];
     _appearancePopup.target = self; _appearancePopup.action = @selector(appearanceChanged:);
+
+    // System first, then every language in its own name; the system's pick is named in the first item.
+    _languagePopup = [NSPopUpButton new];
+    [_languagePopup addItemWithTitle:[NSString stringWithFormat:FTL(@"System (%@)"), [FTSettings nameOfLanguage:FTSettings.shared.systemLanguage]]];
+    _languagePopup.lastItem.representedObject = @"";
+    [_languagePopup.menu addItem:NSMenuItem.separatorItem];
+    for (NSString *code in FTSettings.languages) {
+        [_languagePopup addItemWithTitle:[FTSettings nameOfLanguage:code]];
+        _languagePopup.lastItem.representedObject = code;
+    }
+    _languagePopup.target = self; _languagePopup.action = @selector(languageChanged:);
+    _languageNote = note(FTL(@"Shown from the next time FeatherView opens."));
+    _relaunchButton = [NSButton buttonWithTitle:FTL(@"Reopen Now") target:nil action:NSSelectorFromString(@"relaunchApp:")];
+    _relaunchButton.controlSize = NSControlSizeSmall;
 
     _showHiddenBox = [NSButton checkboxWithTitle:FTL(@"Show hidden files (dot files and files hidden in Finder)") target:self action:@selector(boxChanged:)];
     _alwaysHiddenField = [NSTextField textFieldWithString:@""];
@@ -122,6 +145,7 @@ static NSStackView *column(NSArray<NSView *> *views) {
     NSGridView *grid = [NSGridView gridViewWithViews:@[
         @[heading(FTL(@"Appearance")), NSGridCell.emptyContentView],
         @[rowLabel(FTL(@"Theme:")), _appearancePopup],
+        @[rowLabel(FTL(@"Language:")), column(@[_languagePopup, _languageNote, _relaunchButton])],
         @[heading(FTL(@"Files")), NSGridCell.emptyContentView],
         @[NSGridCell.emptyContentView, column(@[_showHiddenBox, note(FTL(@"You can also toggle this at any time with ⇧⌘."))])],
         @[rowLabel(FTL(@"Always hide:")), column(@[_alwaysHiddenField, note(FTL(@"Never shown in the file tree, Quick Open or search. Separate with commas; wildcards such as *.pyc are allowed."))])],
@@ -145,7 +169,7 @@ static NSStackView *column(NSArray<NSView *> *views) {
     grid.rowSpacing = 10;
     grid.columnSpacing = 10;
     [grid columnAtIndex:0].xPlacement = NSGridCellPlacementTrailing;
-    const NSInteger headings[] = {0, 2, 7, 12, 16};
+    const NSInteger headings[] = {0, 3, 8, 13, 17};
     for (int k = 0; k < 5; k++) {
         NSInteger r = headings[k];
         NSGridRow *row = [grid rowAtIndex:r];
@@ -161,7 +185,7 @@ static NSStackView *column(NSArray<NSView *> *views) {
     all.alignment = NSLayoutAttributeLeading;
     all.spacing = 18;
     all.detachesHiddenViews = YES;
-    NSView *content = [NSView new];
+    NSView *content = [NSView new];      // the page's contents, laid out by constraints
     all.translatesAutoresizingMaskIntoConstraints = NO;
     [content addSubview:all];
     [NSLayoutConstraint activateConstraints:@[
@@ -169,11 +193,24 @@ static NSStackView *column(NSArray<NSView *> *views) {
         [all.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-24],
         [all.topAnchor constraintEqualToAnchor:content.topAnchor constant:20],
         [all.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-20]]];
-    w.contentView = content;
     [self reloadFromSettings];
     [reset.leadingAnchor constraintEqualToAnchor:_alwaysHiddenField.leadingAnchor].active = YES;
-    [content layoutSubtreeIfNeeded];
-    [w setContentSize:content.fittingSize];
+    // Everything on one page, scrolling when that is taller than the screen: longer languages and a
+    // laptop's display don't leave it fitting, and a window past the screen's edge can't be reached.
+    NSSize fit = content.fittingSize;
+    FTSettingsPage *page = [[FTSettingsPage alloc] initWithFrame:NSMakeRect(0, 0, fit.width, fit.height)];
+    content.frame = page.bounds;
+    content.translatesAutoresizingMaskIntoConstraints = YES;
+    content.autoresizingMask = NSViewWidthSizable;
+    [page addSubview:content];
+    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:page.bounds];
+    scroll.documentView = page;
+    scroll.hasVerticalScroller = YES;
+    scroll.autohidesScrollers = YES;
+    scroll.drawsBackground = NO;
+    w.contentView = scroll;
+    CGFloat room = (NSScreen.mainScreen ?: NSScreen.screens.firstObject).visibleFrame.size.height - 60;
+    [w setContentSize:NSMakeSize(fit.width, MIN(fit.height, MAX(300, room)))];
     [w center];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(reloadFromSettings) name:FTSettingsDidChange object:nil];
     return self;
@@ -189,10 +226,15 @@ static NSStackView *column(NSArray<NSView *> *views) {
 - (NSTextField *)searchSkippedField { return _searchSkippedField; }
 - (NSPopUpButton *)appearancePopup { return _appearancePopup; }
 - (NSPopUpButton *)autoSavePopup { return _autoSavePopup; }
+- (NSPopUpButton *)languagePopup { return _languagePopup; }
+- (NSTextField *)languageNote { return _languageNote; }
 
 - (void)reloadFromSettings {
     FTSettings *s = FTSettings.shared;
     [_appearancePopup selectItemAtIndex:s.appearance];
+    for (NSMenuItem *i in _languagePopup.itemArray) if ([i.representedObject isEqual:s.language]) [_languagePopup selectItem:i];
+    // Said only after a change: AppKit loaded this launch's text before the window existed.
+    _languageNote.hidden = _relaunchButton.hidden = !s.languageChangedSinceLaunch;
     _showHiddenBox.state = s.showHidden;
     _gitignoreBox.state = s.respectGitignore;
     _minimapBox.state = s.showsMinimap;
@@ -218,6 +260,7 @@ static NSStackView *column(NSArray<NSView *> *views) {
 }
 
 - (void)appearanceChanged:(NSPopUpButton *)p { FTSettings.shared.appearance = p.indexOfSelectedItem; }
+- (void)languageChanged:(NSPopUpButton *)p { FTSettings.shared.language = p.selectedItem.representedObject ?: @""; }
 - (void)autoSaveChanged:(NSPopUpButton *)p { FTSettings.shared.autoSaveMode = p.indexOfSelectedItem; }
 - (void)boxChanged:(NSButton *)b {
     FTSettings *s = FTSettings.shared;
