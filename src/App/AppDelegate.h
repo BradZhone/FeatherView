@@ -34,6 +34,7 @@
     FileWatcher *_watcher;                              // the workspace folder
     __weak NSWindow *_keyWindowOverride;                // tests: stands in for NSApp.keyWindow
     FloatPanel *_float;                                 // the floating workspace, built on first use
+    BOOL _relaunchOnQuit;                               // Settings → Language → Reopen Now
     FTHotKey *_floatHotKey;                             // its shortcut until then (see -armFloatShortcut)
 }
 // The floating workspace panel; built the first time it is asked for.

@@ -3,7 +3,9 @@
 
 NSNotificationName const FTSettingsDidChange = @"FTSettingsDidChange";
 
-@implementation FTSettings
+@implementation FTSettings {
+    NSString *_launchLanguage;          // what AppKit loaded this launch's text from
+}
 
 + (instancetype)shared {
     static FTSettings *s;
@@ -13,6 +15,7 @@ NSNotificationName const FTSettingsDidChange = @"FTSettingsDidChange";
         [NSUserDefaults.standardUserDefaults registerDefaults:@{
             @"showHidden": @YES, @"respectGitignore": @YES, @"autoSaveMode": @1, @"showMinimap": @YES, @"wordWrap": @YES, @"remoteImages": @YES, @"autoCloseBrackets": @YES, @"showIndentGuides": @YES,
             @"alwaysHidden": FWDefaultAlwaysHidden(), @"searchSkipped": FWDefaultSearchSkipped()}];
+        s->_launchLanguage = s.language;
     });
     return s;
 }
@@ -61,6 +64,49 @@ static NSArray *strings(id v) {
 - (void)setFloatShortcut:(NSString *)s { [ud() setObject:s ?: @"" forKey:@"floatShortcut"]; [self changed]; }
 - (BOOL)floatHidesWhenInactive { return [ud() boolForKey:@"floatHidesWhenInactive"]; }
 - (void)setFloatHidesWhenInactive:(BOOL)v { [ud() setBool:v forKey:@"floatHidesWhenInactive"]; [self changed]; }
+
++ (NSArray<NSString *> *)languages {
+    return @[@"en", @"zh-Hans", @"zh-Hant", @"ja", @"ko", @"de", @"fr", @"es", @"pt-BR", @"ru", @"it"];
+}
+
+// Each in its own language, so whoever can't read the current one still finds theirs.
++ (NSString *)nameOfLanguage:(NSString *)code {
+    NSDictionary *names = @{@"en": @"English", @"zh-Hans": @"简体中文", @"zh-Hant": @"繁體中文",   // l10n: data
+                            @"ja": @"日本語", @"ko": @"한국어", @"de": @"Deutsch", @"fr": @"Français",   // l10n: data
+                            @"es": @"Español", @"pt-BR": @"Português (Brasil)", @"ru": @"Русский", @"it": @"Italiano"};
+    return names[code] ?: code;
+}
+
+// The app's own AppleLanguages when it has a bundle (System Settings → Language & Region →
+// Applications writes the same value, so a choice made there is shown here too); the copy kept
+// under interfaceLanguage otherwise, for the test programs, which have no domain of their own.
+- (NSString *)language {
+    NSString *bid = NSBundle.mainBundle.bundleIdentifier;
+    id mine = bid ? [ud() persistentDomainForName:bid][@"AppleLanguages"] : nil;
+    NSString *l = bid ? ([mine isKindOfClass:NSArray.class] ? [mine firstObject] : nil) : [ud() stringForKey:@"interfaceLanguage"];
+    if (![l isKindOfClass:NSString.class]) return @"";
+    return [NSBundle preferredLocalizationsFromArray:FTSettings.languages forPreferences:@[l]].firstObject ?: @"";
+}
+
+- (void)setLanguage:(NSString *)l {
+    if ([FTSettings.languages containsObject:l]) {
+        [ud() setObject:l forKey:@"interfaceLanguage"];
+        [ud() setObject:@[l] forKey:@"AppleLanguages"];        // the app's own domain, not the system's
+    } else {
+        [ud() removeObjectForKey:@"interfaceLanguage"];
+        [ud() removeObjectForKey:@"AppleLanguages"];
+    }
+    [self changed];
+}
+
+- (BOOL)languageChangedSinceLaunch { return ![self.language isEqualToString:_launchLanguage ?: @""]; }
+
+// From the system's own language order: this app's AppleLanguages may already say otherwise.
+- (NSString *)systemLanguage {
+    NSArray *order = [ud() persistentDomainForName:NSGlobalDomain][@"AppleLanguages"];
+    if (![order isKindOfClass:NSArray.class] || !order.count) order = NSLocale.preferredLanguages;
+    return [NSBundle preferredLocalizationsFromArray:FTSettings.languages forPreferences:order].firstObject ?: @"en";
+}
 
 - (void)resetFileLists {
     [ud() removeObjectForKey:@"alwaysHidden"];
