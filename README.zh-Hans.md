@@ -12,8 +12,11 @@ Markdown、HTML、CSV、JSON、图片、PDF、数据库、终端与浮窗笔记�
 <a href="https://github.com/BradZhone/FeatherView/releases/latest">下载</a> ·
 <a href="docs/benchmark.zh-Hans.md">资源占用对比</a> ·
 <a href="docs/architecture.zh-Hans.md">架构说明</a> ·
-<a href="CHANGELOG.zh-Hans.md">更新记录</a> ·
-<a href="README.md">English</a>
+<a href="CHANGELOG.zh-Hans.md">更新记录</a>
+</p>
+
+<p align="center">
+<a href="README.md">English</a> · <b>简体中文</b> · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.ru.md">Русский</a> · <a href="README.it.md">Italiano</a>
 </p>
 
 <p align="center">
@@ -24,6 +27,8 @@ Markdown、HTML、CSV、JSON、图片、PDF、数据库、终端与浮窗笔记�
 </p>
 
 <p align="center"><img src="docs/images/zh-Hans/markdown.png" width="900" alt="Markdown 文件的源码与渲染预览并排显示"></p>
+
+FeatherView 是一款免费、开源的 Mac 应用，集 Markdown 阅读与编辑、CSV 与 JSON 查看和轻量文本编辑于一体，支持 macOS 12 及以上版本，兼容 Apple 芯片和 Intel 机型。它与另一款名为 Featherview 的 Mac 看图应用没有关系。
 
 ## 为什么选择 FeatherView
 
@@ -100,7 +105,7 @@ FeatherView 不是 IDE。它有意不提供语言服务器、调试器、Git 集
 | 分屏 | 编辑区和终端区分别最多 3 栏，每栏有独立标签条；拖动标签即可分栏、合并或排序，不丢失文档或终端状态 |
 | 浮窗工作区 | 全局快捷键（默认 ⇧⌘E），独立的文件夹、文件树、标签页与草稿；可编辑并自动保存；查找与替换、转到行、缩放；源码、预览或并排显示；支持图片、PDF 与二进制属性列表；文件树支持拖动、从访达拖入和 ⌘C / ⌘V；标签页可在浮窗与主窗口之间拖动；可选失焦自动隐藏 |
 | 工作区 | 文件树随外部修改自动更新、多选与批量操作；拖动移动（⌥ 拷贝）、从访达拖入即拷贝、⌘C / ⌘V、复制副本；在终端中打开、拷贝相对路径，标签页可“在文件树中显示”；文件被其他应用重命名或移动后标签页随之更新；同名标签页显示足以区分的文件夹；拖到窗口其他位置的文件直接打开；快速打开（⌘P）、支持正则和包含 / 排除范围的工作区搜索、未命名草稿、会话恢复、浅色 / 深色 / 跟随系统外观、自动保存 |
-| 界面语言 | 英文与简体中文，根据系统语言自动选择 |
+| 界面语言 | 英文、简体中文、繁体中文、日文、韩文、德文、法文、西班牙文、葡萄牙文（巴西）、俄文和意大利文；默认跟随系统语言，也可在设置中单独指定 |
 
 ## 安装
 
@@ -109,7 +114,7 @@ FeatherView 不是 IDE。它有意不提供语言服务器、调试器、Git 集
 ```bash
 brew tap bradzhone/tap
 brew trust bradzhone/tap        # Homebrew 7 及以上版本，加载第三方 tap 前需确认一次
-brew install --cask featherview
+brew install --cask bradzhone/tap/featherview   # 使用全名：另一款同名应用 Featherview 有自己的 tap
 ```
 
 ### 下载安装
@@ -176,11 +181,11 @@ open -a FeatherView ~/projects/my-app
 
 ## 配置
 
-**设置**（⌘,）包括：外观（浅色、深色或跟随系统）、是否显示隐藏文件与始终隐藏的名称（如 `.git`、`.DS_Store`，支持通配符）、搜索时跳过的文件夹（如 `node_modules`）、是否遵循 `.gitignore`、自动保存、自动换行、小地图、括号与引号自动补全、Markdown 预览是否加载网络图片，以及浮窗工作区的快捷键、文件夹列表和失焦自动隐藏。
+**设置**（⌘,）包括：外观（浅色、深色或跟随系统）、界面语言、是否显示隐藏文件与始终隐藏的名称（如 `.git`、`.DS_Store`，支持通配符）、搜索时跳过的文件夹（如 `node_modules`）、是否遵循 `.gitignore`、自动保存、自动换行、小地图、括号与引号自动补全、Markdown 预览是否加载网络图片，以及浮窗工作区的快捷键、文件夹列表和失焦自动隐藏。
 
 **FeatherView → 默认打开方式…** 用于选择在访达中双击时由 FeatherView 打开的文件类型；取消勾选会恢复原来的应用。安装 FeatherView 本身不会更改任何文件类型的默认应用。
 
-**界面语言**：FeatherView 遵循“系统设置 → 通用 → 语言与地区”中的语言顺序。如需仅为 FeatherView 指定其他语言，可在同一页面的“应用程序”中添加。
+**界面语言**：FeatherView 提供英文、简体中文、繁体中文、日文、韩文、德文、法文、西班牙文、葡萄牙文（巴西）、俄文和意大利文界面。首次启动时遵循“系统设置 → 通用 → 语言与地区”中的语言顺序。如需仅为 FeatherView 使用其他语言，可在“设置 → 语言”（⌘,）中选择并点按“立即重新打开”，也可在系统“语言与地区”页面的“应用程序”中添加 FeatherView；两处设置保持一致。
 
 ## 项目结构
 
@@ -193,13 +198,39 @@ src/Search    工作区搜索、快速打开
 src/Preview   Markdown、HTML、表格、树形与 Notebook 视图；Excel 工作簿模型
 src/Viewers   图片、SVG、PDF、十六进制、SQLite、压缩包、电子表格与 Word 查看器
 src/Terminal  PTY 会话、转义序列解析、字符网格、终端视图与面板
-Resources     界面文字的翻译（en、zh-Hans）
+Resources     界面文字的翻译（en、zh-Hans、zh-Hant、ja、ko、de、fr、es、pt-BR、ru、it）
 tests         十组测试，从逻辑与 Markdown 解析到真实窗口、终端和浮窗工作区
 tools         应用图标，以及 README 截图（make screenshots）
 scripts       安装、发布打包、截图、资源占用对比、本地化检查
 ```
 
 设计取舍见 [docs/architecture.zh-Hans.md](docs/architecture.zh-Hans.md)；开发约定（包括如何新增或修改界面文字）见 [CONTRIBUTING.zh-Hans.md](CONTRIBUTING.zh-Hans.md)。
+
+## 常见问题
+
+**FeatherView 免费吗？**
+免费。它以 MIT 许可证开源，无需注册账号，没有订阅或应用内购买。
+
+**支持哪些 Mac？**
+macOS 12 Monterey 及以上版本。安装包为通用二进制，在 Apple 芯片和 Intel 机型上均原生运行。
+
+**它会上传数据吗？**
+不会。没有遥测、账号和自动检查更新。唯一的网络请求是 Markdown 文件引用的网络图片（可在设置中关闭），以及你打开的 HTML 页面自身加载的内容。
+
+**它和“快速查看”或“预览”有什么不同？**
+“快速查看”一次只能看一个文件，也不能编辑。FeatherView 可以打开整个文件夹，带有文件树、标签页、跨文件搜索和终端；它会渲染 Markdown、表格和 JSON，并可切换到源码进行编辑。
+
+**它能取代 VS Code 或 Zed 吗？**
+不能。它面向在完整 IDE 旁边阅读和快速编辑，内存约为其十分之一，不提供语言服务器、调试器、Git 集成和扩展。
+
+**能打开哪些文件？**
+Markdown、HTML，CSV、TSV 与 JSON Lines，JSON、YAML、TOML 与属性列表，Excel 工作簿（可编辑）、Word 文档（只读）、SQLite 数据库、压缩包，包括 SVG 和 HEIC 在内的图片、PDF 和大型日志，并为 40 余种编程语言提供语法高亮。其他文件以文本、十六进制或“快速查看”打开。
+
+**为什么首次打开时 macOS 会提示警告？**
+发布版本使用临时签名，未经 Apple 公证。按[安装](#安装)一节的说明允许一次即可。
+
+**支持哪些语言？**
+英文、简体中文、繁体中文、日文、韩文、德文、法文、西班牙文、葡萄牙文（巴西）、俄文和意大利文。默认跟随系统语言，也可以在设置中单独指定。
 
 ## 已知限制
 

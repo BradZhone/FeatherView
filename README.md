@@ -12,8 +12,11 @@ Markdown, HTML, CSV, JSON, images, PDFs, databases, a terminal and a floating no
 <a href="https://github.com/BradZhone/FeatherView/releases/latest">Download</a> ·
 <a href="docs/benchmark.md">Benchmark</a> ·
 <a href="docs/architecture.md">Architecture</a> ·
-<a href="CHANGELOG.md">Changelog</a> ·
-<a href="README.zh-Hans.md">简体中文</a>
+<a href="CHANGELOG.md">Changelog</a>
+</p>
+
+<p align="center">
+<b>English</b> · <a href="README.zh-Hans.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.ru.md">Русский</a> · <a href="README.it.md">Italiano</a>
 </p>
 
 <p align="center">
@@ -24,6 +27,8 @@ Markdown, HTML, CSV, JSON, images, PDFs, databases, a terminal and a floating no
 </p>
 
 <p align="center"><img src="docs/images/en/markdown.png" width="900" alt="A Markdown file with its source and rendered preview side by side"></p>
+
+FeatherView is a free, open-source Markdown viewer and editor, CSV and JSON viewer and lightweight text editor for the Mac, for macOS 12 or later on Apple silicon and Intel. It is not related to Featherview, a different Mac app for viewing images.
 
 ## Why FeatherView
 
@@ -100,7 +105,7 @@ Up to three editor columns and three terminal columns, each with its own tabs. D
 | Split view | Up to three editor columns and three terminal columns, each with its own tab strip; drag tabs to split, merge or reorder without losing documents or terminal state |
 | Floating workspace | Global shortcut (default ⇧⌘E), its own folders, tree, tabs and drafts; editing with auto-save; find and replace, go to line, zoom; source, preview or side by side; images, PDFs and binary property lists; its tree takes drags, Finder drops and ⌘C / ⌘V; tabs move between it and the main window by dragging; optional hide on losing focus |
 | Workspace | File tree that follows outside changes, multi-selection and batch operations; drag to move (⌥ copies), drop from Finder to copy in, ⌘C / ⌘V, Duplicate; Open in Terminal, Copy Relative Path, Reveal in File Tree from a tab; tabs follow files renamed or moved by other apps; same-name tabs show the folders that tell them apart; files dropped elsewhere on the window open; Quick Open (⌘P), workspace search with regex and include/exclude scopes, untitled drafts, session restore, light/dark/system appearance, auto-save |
-| Languages | English and Simplified Chinese, chosen from the system language |
+| Languages | English, Simplified and Traditional Chinese, Japanese, Korean, German, French, Spanish, Portuguese (Brazil), Russian and Italian; follows the system language by default, or set in Settings |
 
 ## Installation
 
@@ -109,7 +114,7 @@ Up to three editor columns and three terminal columns, each with its own tabs. D
 ```bash
 brew tap bradzhone/tap
 brew trust bradzhone/tap        # Homebrew 7 and later ask once before loading a third-party tap
-brew install --cask featherview
+brew install --cask bradzhone/tap/featherview   # the full name: another app called Featherview has its own tap
 ```
 
 ### Download
@@ -176,11 +181,11 @@ Inside the floating workspace: ⌘N new draft, ⇧⌘N new folder, ⌘S save, �
 
 ## Configuration
 
-**Settings** (⌘,) controls the appearance (light, dark or system), hidden files and names that are always hidden (for example `.git` and `.DS_Store`, wildcards allowed), folders skipped by search (for example `node_modules`), whether `.gitignore` is respected, auto-save, word wrap, the minimap, auto-closing of brackets and quotes, whether the Markdown preview loads images from the web, and the floating workspace's shortcut, folders and hide-on-blur behaviour.
+**Settings** (⌘,) controls the appearance (light, dark or system), the interface language, hidden files and names that are always hidden (for example `.git` and `.DS_Store`, wildcards allowed), folders skipped by search (for example `node_modules`), whether `.gitignore` is respected, auto-save, word wrap, the minimap, auto-closing of brackets and quotes, whether the Markdown preview loads images from the web, and the floating workspace's shortcut, folders and hide-on-blur behaviour.
 
 **FeatherView → Default Apps…** lets you choose which file types open in FeatherView when double-clicked in Finder; deselecting a type restores the previous application. Installing FeatherView never changes a default by itself.
 
-**Language.** FeatherView follows the language order in **System Settings → General → Language & Region**. To use a different language for FeatherView only, add it under **Applications** on the same page.
+**Language.** FeatherView is available in English, Simplified Chinese, Traditional Chinese, Japanese, Korean, German, French, Spanish, Portuguese (Brazil), Russian and Italian. On first launch it follows the language order in **System Settings → General → Language & Region**. To use another language for FeatherView only, choose it under **Settings → Language** (⌘,) and click **Reopen Now**, or add FeatherView under **Applications** on the system's Language & Region page; the two stay in step.
 
 ## Project structure
 
@@ -193,13 +198,39 @@ src/Search    Workspace search, Quick Open
 src/Preview   Markdown, HTML, table, tree and notebook views; the Excel workbook model
 src/Viewers   Image, SVG, PDF, hex, SQLite, archive, spreadsheet and Word viewers
 src/Terminal  PTY sessions, escape parsing, cell grid, terminal view and panel
-Resources     Localized strings (en, zh-Hans)
+Resources     Localized strings (en, zh-Hans, zh-Hant, ja, ko, de, fr, es, pt-BR, ru, it)
 tests         Ten suites, from logic and Markdown parsing to live windows, terminals and the floating workspace
 tools         Application icon, and the README screenshots (make screenshots)
 scripts       Installation, release packaging, screenshots, benchmark, localization check
 ```
 
 Design decisions are described in [docs/architecture.md](docs/architecture.md). Development conventions, including how to add or change user-facing text, are in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## FAQ
+
+**Is FeatherView free?**
+Yes. It is open source under the MIT License, with no account, subscription or in-app purchase.
+
+**Which Macs does it run on?**
+macOS 12 Monterey or later. The download is a universal binary that runs natively on Apple silicon and Intel Macs.
+
+**Does it send any data?**
+No. There is no telemetry, account or update check. The only network requests are web images that a Markdown file links to (Settings can turn these off), and whatever an HTML page you open loads itself.
+
+**How is it different from Quick Look or Preview?**
+Quick Look shows one file at a time and cannot edit it. FeatherView keeps a folder open with a file tree, tabs, search across files and a terminal, renders Markdown, tables and JSON, and switches to the source to edit them.
+
+**Does it replace VS Code or Zed?**
+No. It is meant for reading and quick edits beside a full IDE, at about a tenth of the memory. It has no language servers, debugger, Git integration or extensions.
+
+**Which files can it open?**
+Markdown, HTML, CSV, TSV and JSON Lines, JSON, YAML, TOML and property lists, Excel workbooks (with editing), Word documents (read only), SQLite databases, archives, images including SVG and HEIC, PDFs and large logs, plus syntax highlighting for more than 40 programming languages. Other files open as text, in hex or in Quick Look.
+
+**Why does macOS warn the first time I open it?**
+Releases are ad-hoc signed but not notarized by Apple. Allow it once as described under [Installation](#installation).
+
+**Which languages does it support?**
+English, Simplified and Traditional Chinese, Japanese, Korean, German, French, Spanish, Portuguese (Brazil), Russian and Italian. It follows the system language, or the one chosen in Settings.
 
 ## Limitations
 
