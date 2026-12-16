@@ -177,7 +177,7 @@ Jede Datei öffnet sich in der passenden Ansicht. **Darstellung → Vorschau** (
 | Unsichtbare Dateien einblenden | ⇧⌘. | Vergrößern / verkleinern / zurücksetzen | ⌘= / ⌘- / ⌘0 |
 | Als Text / Hex öffnen | ⌥⌘1 / ⌥⌘2 | Einstellungen | ⌘, |
 
-Im schwebenden Arbeitsbereich: ⌘N neuer Entwurf, ⇧⌘N neuer Ordner, ⌘S speichern, ⌥⌘S alle speichern, ⌘W Tab schließen, ⇧⌘T wieder öffnen, ⌘1…⌘9 zu einem Tab wechseln, ⌃⇥ oder ⇧⌘] / ⇧⌘[ nächster / vorheriger Tab, ⌘F / ⌥⌘F suchen / ersetzen, ⌘L Gehe zu Zeile, ⌘P Schnell öffnen, ⌘+ / ⌘- zoomen, ⇧⌘V Quelltext / Vorschau, ⌥⌘V nebeneinander, ⌘B Seitenleiste, ⌘[ / ⌘] zurück / vorwärts, Esc schließt die Suchleiste und blendet danach den Bereich aus.
+Im schwebenden Arbeitsbereich: ⌘N neuer Entwurf, ⇧⌘N neuer Ordner, ⌘S speichern, ⌥⌘S alle speichern, ⌘W Tab schließen, ⇧⌘T wieder öffnen, ⌘1…⌘9 zu einem Tab wechseln, ⌃⇥ oder ⇧⌘] / ⇧⌘[ nächster / vorheriger Tab, ⌘F / ⌥⌘F suchen / ersetzen, ⌘L Gehe zu Zeile, ⌘P Schnell öffnen, ⌘+ / ⌘- zoomen, ⇧⌘V Quelltext / Vorschau, ⌥⌘V nebeneinander, ⌘B Seitenleiste, ⌘[ / ⌘] zurück / vorwärts (im Editor ausrücken / einrücken), Esc schließt die Suchleiste und blendet danach den Bereich aus.
 
 ## Konfiguration
 

@@ -177,7 +177,7 @@ Ogni file si apre nella vista più adatta. **Vista → Anteprima** (⇧⌘V), **
 | Mostra file nascosti | ⇧⌘. | Ingrandisci / riduci / ripristina | ⌘= / ⌘- / ⌘0 |
 | Apri come testo / esadecimale | ⌥⌘1 / ⌥⌘2 | Impostazioni | ⌘, |
 
-Nell’area di lavoro fluttuante: ⌘N nuova bozza, ⇧⌘N nuova cartella, ⌘S salva, ⌥⌘S salva tutto, ⌘W chiudi scheda, ⇧⌘T riaprila, ⌘1…⌘9 vai a una scheda, ⌃⇥ o ⇧⌘] / ⇧⌘[ scheda successiva / precedente, ⌘F / ⌥⌘F trova / sostituisci, ⌘L vai alla riga, ⌘P apertura rapida, ⌘+ / ⌘- zoom, ⇧⌘V sorgente / anteprima, ⌥⌘V affiancato, ⌘B barra laterale, ⌘[ / ⌘] indietro / avanti, Esc chiude la barra di ricerca e poi nasconde il pannello.
+Nell’area di lavoro fluttuante: ⌘N nuova bozza, ⇧⌘N nuova cartella, ⌘S salva, ⌥⌘S salva tutto, ⌘W chiudi scheda, ⇧⌘T riaprila, ⌘1…⌘9 vai a una scheda, ⌃⇥ o ⇧⌘] / ⇧⌘[ scheda successiva / precedente, ⌘F / ⌥⌘F trova / sostituisci, ⌘L vai alla riga, ⌘P apertura rapida, ⌘+ / ⌘- zoom, ⇧⌘V sorgente / anteprima, ⌥⌘V affiancato, ⌘B barra laterale, ⌘[ / ⌘] indietro / avanti (nell’editor riduci / aumenta il rientro), Esc chiude la barra di ricerca e poi nasconde il pannello.
 
 ## Configurazione
 

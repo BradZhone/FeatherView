@@ -2008,13 +2008,110 @@ static void panelParity(NSString *dir) {
     FTSettings.shared.autoSaveMode = was;
 }
 
+// A single click in the tree opens a preview tab that the next single click replaces, and a double
+// click a tab that stays — as in the main window, which is what the reader expects of both.
+static void previewTabsInPanel(NSString *dir) {
+    NSInteger was = FTSettings.shared.autoSaveMode;
+    FTSettings.shared.autoSaveMode = AutoSaveOff;
+    NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
+    [ud removeObjectForKey:@"disablePreviewTabs"];
+    NSString *a = [dir stringByAppendingPathComponent:@"one.md"];
+    NSString *b = [dir stringByAppendingPathComponent:@"two.md"];
+    NSString *c = [dir stringByAppendingPathComponent:@"three.md"];
+    FloatPanel *fp = newPanel();
+    fp.folder = dir;
+    fp.showsPreview = NO;
+    [fp show];
+    spin(0.2);
+    TabBarView *strip = findView(fp, TabBarView.class);
+
+    NSOutlineView *ov = outlineOf(fp);
+    [fp.panel makeFirstResponder:ov];
+    fp.tree.onOpen(a, NO);                       // a single click
+    spin(0.2);
+    CHECK(fp.tabCount == 1 && fp.previewTabIndex == 0, "a single click opens a preview tab");
+    CHECK(fp.panel.firstResponder == ov, "and leaves the keyboard in the tree, so the arrow keys move on");
+    CHECK(strip.items.firstObject.preview, "drawn as one (italic in the strip)");
+    fp.tree.onOpen(b, NO);
+    spin(0.2);
+    CHECK(fp.tabCount == 1 && [fp.openPath isEqualToString:b] && fp.previewTabIndex == 0,
+          "the next single click replaces it (%lu tabs, on %s)", (unsigned long)fp.tabCount, fp.openPath.lastPathComponent.UTF8String);
+
+    fp.tree.onOpen(b, YES);                      // a double click on it
+    spin(0.2);
+    CHECK(fp.tabCount == 1 && fp.previewTabIndex == -1, "a double click keeps it");
+    CHECK(fp.panel.firstResponder != ov, "and gives the file the keyboard");
+    fp.tree.onOpen(c, YES);
+    spin(0.2);
+    CHECK(fp.tabCount == 2 && fp.previewTabIndex == -1, "and a double click opens a tab that stays");
+
+    // Editing a preview tab keeps it.
+    fp.tree.onOpen(a, NO);
+    spin(0.3);
+    CHECK(fp.tabCount == 3 && fp.previewTabIndex == 2, "a single click adds one preview tab beside the kept ones");
+    [(id<NSTextInputClient>)findView(fp, TextEditorView.class) insertText:@"x" replacementRange:NSMakeRange(NSNotFound, 0)];
+    spin(0.1);
+    CHECK(fp.previewTabIndex == -1, "typing in it keeps it");
+    fp.alertHandler = ^NSModalResponse(NSAlert *al) { return NSAlertSecondButtonReturn; };
+    [fp closeTabAtIndex:2];
+    spin(0.1);
+
+    // A double click on the tab itself keeps it, and so does Keep Open in its menu.
+    fp.tree.onOpen(a, NO);
+    spin(0.2);
+    NSInteger pi = fp.previewTabIndex;
+    CHECK(pi >= 0 && [fp menuForTabAtIndex:pi] && [[fp menuForTabAtIndex:pi] itemWithTitle:FTL(@"Keep Open")], "the preview tab's menu offers Keep Open");
+    strip.onDoubleClick(pi);
+    CHECK(fp.previewTabIndex == -1, "double-clicking the tab keeps it");
+    [fp closeTabAtIndex:pi];
+    spin(0.1);
+
+    // The preview tab comes back as one on the next launch.
+    fp.tree.onOpen(a, NO);
+    spin(0.2);
+    [fp hide];
+    FloatPanel *next = newPanel();
+    next.folder = dir;
+    [next restoreTabs];
+    spin(0.3);
+    CHECK(next.tabCount == 3 && next.previewTabIndex == 2, "the preview tab is restored as one (%ld)", (long)next.previewTabIndex);
+    [next relinquishShortcut];
+
+    // With the main window's "Single Click Opens a Preview Tab" off, a single click opens a tab that stays.
+    [fp show];
+    spin(0.2);
+    [ud setBool:YES forKey:@"disablePreviewTabs"];
+    [fp closeTabAtIndex:fp.previewTabIndex];
+    fp.tree.onOpen(a, NO);
+    spin(0.2);
+    CHECK(fp.previewTabIndex == -1 && [fp.openPath isEqualToString:a], "with preview tabs off, a single click keeps the tab");
+    [ud removeObjectForKey:@"disablePreviewTabs"];
+
+    // ⌘[ / ⌘] outdent and indent in the editor, as in the main window; elsewhere they go back and forward.
+    TextEditorView *ed = findView(fp, TextEditorView.class);
+    [fp.panel makeFirstResponder:ed];
+    NSEvent *(^key)(NSString *) = ^NSEvent *(NSString *ch) {
+        return [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:NSEventModifierFlagCommand
+                               timestamp:0 windowNumber:fp.panel.windowNumber context:nil characters:ch
+             charactersIgnoringModifiers:ch isARepeat:NO keyCode:ch.length && [ch isEqual:@"["] ? 33 : 30];
+    };
+    CHECK(![(id)fp.panel performKeyEquivalent:key(@"]")], "⌘] in the editor is left to the Selection menu (indent)");
+    [fp.panel makeFirstResponder:fp.panel.contentView];
+    CHECK([(id)fp.panel performKeyEquivalent:key(@"[")], "and outside it the panel takes ⌘[ for back");
+
+    while (fp.tabCount) { [fp closeTabAtIndex:0]; spin(0.05); }
+    [fp hide];
+    for (NSString *k in @[@"floatOpenTabs", @"floatTabLines", @"floatTabPreviews", @"floatActiveTab"]) [ud removeObjectForKey:k];
+    FTSettings.shared.autoSaveMode = was;
+}
+
 // The panel's state lives in NSUserDefaults, and CFFIXED_USER_HOME does not isolate a binary with
 // no bundle identifier: without this, one run's collapsed sidebar and saved frame are read by the
 // next and the assertions about starting state fail. Every key this test can write is cleared
 // before and after.
 static NSString *const kOurKeys[] = {@"floatFolder", @"floatFolders", @"floatSidebarVisible",
                                      @"floatTreeWidth", @"floatHidesWhenInactive", @"floatShortcut", @"floatShowsPreview",
-                                     @"floatOpenTabs", @"floatActiveTab", @"floatTabLines", @"floatLayout", @"editorFontSize",
+                                     @"floatOpenTabs", @"floatActiveTab", @"floatTabLines", @"floatTabPreviews", @"disablePreviewTabs", @"floatLayout", @"editorFontSize",
                                      @"NSWindow Frame FeatherFloat",
                                      @"NSWindow Frame FeatherFloatPersistence"};
 
@@ -2066,6 +2163,7 @@ int main(void) {
             RUN(externalChangesInPanel, externalChangesInPanel(a));
             RUN(tabCommandsInPanel, tabCommandsInPanel(a));
             RUN(panelParity, panelParity(a));
+            RUN(previewTabsInPanel, previewTabsInPanel(a));
             RUN(builtLazily, builtLazily());
             RUN(shortcutAfterFirstUse, shortcutAfterFirstUse());
         } @catch (NSException *e) {

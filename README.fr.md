@@ -177,7 +177,7 @@ Chaque fichier s’ouvre dans la vue qui lui convient. **Présentation → Aper�
 | Afficher les fichiers masqués | ⇧⌘. | Zoom avant / arrière / réinitialiser | ⌘= / ⌘- / ⌘0 |
 | Ouvrir en texte / hexadécimal | ⌥⌘1 / ⌥⌘2 | Réglages | ⌘, |
 
-Dans l’espace de travail flottant : ⌘N nouveau brouillon, ⇧⌘N nouveau dossier, ⌘S enregistrer, ⌥⌘S tout enregistrer, ⌘W fermer l’onglet, ⇧⌘T le rouvrir, ⌘1…⌘9 aller à un onglet, ⌃⇥ ou ⇧⌘] / ⇧⌘[ onglet suivant / précédent, ⌘F / ⌥⌘F rechercher / remplacer, ⌘L aller à la ligne, ⌘P ouverture rapide, ⌘+ / ⌘- zoom, ⇧⌘V source / aperçu, ⌥⌘V côte à côte, ⌘B barre latérale, ⌘[ / ⌘] précédent / suivant, Échap ferme la barre de recherche, puis masque le panneau.
+Dans l’espace de travail flottant : ⌘N nouveau brouillon, ⇧⌘N nouveau dossier, ⌘S enregistrer, ⌥⌘S tout enregistrer, ⌘W fermer l’onglet, ⇧⌘T le rouvrir, ⌘1…⌘9 aller à un onglet, ⌃⇥ ou ⇧⌘] / ⇧⌘[ onglet suivant / précédent, ⌘F / ⌥⌘F rechercher / remplacer, ⌘L aller à la ligne, ⌘P ouverture rapide, ⌘+ / ⌘- zoom, ⇧⌘V source / aperçu, ⌥⌘V côte à côte, ⌘B barre latérale, ⌘[ / ⌘] précédent / suivant (dans l’éditeur : réduire / augmenter le retrait), Échap ferme la barre de recherche, puis masque le panneau.
 
 ## Configuration
 

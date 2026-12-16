@@ -44,8 +44,11 @@ static const NSInteger kTreeMenuTag = 0x5107;    // a context-menu item stamped 
         if ([k isEqualToString:@"b"]) { if (_onToggleSidebar) _onToggleSidebar(); return YES; }
         if ([k isEqualToString:@"s"]) { if (_onSave) _onSave(); return YES; }
         if ([k isEqualToString:@"w"]) { if (_onCloseTab) _onCloseTab(); return YES; }
-        if ([k isEqualToString:@"["]) { if (_onBack) _onBack(); return YES; }
-        if ([k isEqualToString:@"]"]) { if (_onForward) _onForward(); return YES; }
+        // In the source editor ⌘[ / ⌘] outdent and indent lines, as in the main window (the
+        // Selection menu takes them); elsewhere — a rendered page, an image — they go back and forward.
+        BOOL inEditor = [self.firstResponder isKindOfClass:TextEditorView.class];
+        if ([k isEqualToString:@"["] && !inEditor) { if (_onBack) _onBack(); return YES; }
+        if ([k isEqualToString:@"]"] && !inEditor) { if (_onForward) _onForward(); return YES; }
         if ([k isEqualToString:@"n"]) { if (_onNewFile) _onNewFile(); return YES; }     // a new file in the folder
     }
     if (f == (NSEventModifierFlagCommand | NSEventModifierFlagOption) && [k isEqualToString:@"s"]) {
@@ -260,6 +263,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     _tabBar.onClose = ^(NSInteger i) { [weakTabs closeTabAtIndex:i]; };
     _tabBar.onMove = ^(NSInteger from, NSInteger to) { [weakTabs moveTabFrom:from to:to]; };
     _tabBar.menuForIndex = ^NSMenu *(NSInteger i) { return [weakTabs menuForTabAtIndex:i]; };
+    _tabBar.onDoubleClick = ^(NSInteger i) { [weakTabs pinTab:i]; };     // keeps a preview tab
     // Dropped outside the panel, over the main window: the file moves there.
     _tabBar.onDragOut = ^BOOL(NSInteger i, NSPoint screenPoint) { return [weakTabs dragTabOut:i at:screenPoint]; };
     _tabBar.hidden = YES;
@@ -330,7 +334,12 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     __weak FloatPanel *weak = self;
     // Shown in the panel. A double click is the same thing here: there are no tabs to pin, and
     // sending it to the main window on a double click would undo the point of the panel.
-    _tree.onOpen = ^(NSString *path, BOOL pinned) { [weak openFile:path]; };
+    // A single click (or an arrow key) opens a preview tab and a double click one that stays, as in
+    // the main window.
+    _tree.onOpen = ^(NSString *path, BOOL pinned) {
+        BOOL viaKeyboard = NSApp.currentEvent.type == NSEventTypeKeyDown;
+        [weak openFile:path preview:!pinned focus:pinned && !viaKeyboard];
+    };
     _tree.onDrop = ^BOOL(NSArray<NSString *> *paths, NSString *folder, BOOL copy) { return [weak dropPaths:paths into:folder copy:copy]; };
     [self layoutContent];
 }
@@ -741,8 +750,26 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     if (self.onOpenElsewhere) self.onOpenElsewhere(path);
 }
 
-- (void)openFile:(NSString *)path {
+- (void)openFile:(NSString *)path { [self openFile:path preview:NO focus:YES]; }
+- (void)openFile:(NSString *)path preview:(BOOL)preview { [self openFile:path preview:preview focus:!preview]; }
+
+// The main window's setting, read each time: it is changed from its menu while this panel is up.
+- (BOOL)previewTabsEnabled { return ![ud() boolForKey:@"disablePreviewTabs"]; }
+
+- (NSInteger)previewTabIndex {
+    for (NSUInteger i = 0; i < _docs.count; i++) if (_docs[i].preview) return (NSInteger)i;
+    return -1;
+}
+
+- (void)pinTab:(NSInteger)i {
+    if (i < 0 || i >= (NSInteger)_docs.count || !_docs[(NSUInteger)i].preview) return;
+    _docs[(NSUInteger)i].preview = NO;
+    [self reloadTabs];
+}
+
+- (void)openFile:(NSString *)path preview:(BOOL)preview focus:(BOOL)focus {
     if (!path.length) return;
+    if (!self.previewTabsEnabled) preview = NO;
     // The main window's unsaved copy is the current one; showing the file from disk here would
     // present older text as if it were the file, and saving over it would lose their edits. On the
     // launch-time restore there is nothing open in the main window yet, so this is skipped.
@@ -757,7 +784,11 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     }
     // Already open: show that tab rather than a second copy of the same file.
     FloatDoc *existing = [self docForPath:path];
-    if (existing) { [self activateDoc:existing]; return; }
+    if (existing) {
+        if (!preview && existing.preview) existing.preview = NO;   // a double click keeps it
+        [self activateDoc:existing focus:focus];
+        return;
+    }
     FloatDoc *d = [self buildDocFor:path];
     if (!d) {
         // It passed canShowInPanel: but couldn't be built — an image or PDF that won't decode, or a
@@ -768,8 +799,21 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
             [self bounceElsewhere:path];
         return;
     }
-    [_docs addObject:d];
-    [self activateDoc:d];
+    d.preview = preview;
+    // The preview tab is reused in place, so clicking through files leaves one tab, not one each.
+    // Never one with unsaved work (editing pins it anyway) or a draft.
+    NSInteger reuse = preview ? self.previewTabIndex : -1;
+    FloatDoc *old = reuse >= 0 ? _docs[(NSUInteger)reuse] : nil;
+    if (old && !FloatDocDirty(old) && !old.untitled) {
+        [old.markup removeFromSuperview];
+        [old.mediaView removeFromSuperview];
+        if (_active == old) _active = nil;
+        _docs[(NSUInteger)reuse] = d;
+    } else {
+        if (old) old.preview = NO;
+        [_docs addObject:d];
+    }
+    [self activateDoc:d focus:focus];
     [self reloadTabs];
 }
 
@@ -866,7 +910,11 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     return d;
 }
 
-- (void)activateDoc:(FloatDoc *)d {
+- (void)activateDoc:(FloatDoc *)d { [self activateDoc:d focus:YES]; }
+
+// focus NO: the keyboard stays where it is — in the tree, for a single click or an arrow key there,
+// so the next arrow key moves on to the next file, as in the main window.
+- (void)activateDoc:(FloatDoc *)d focus:(BOOL)focus {
     if (!d) return;
     // Leaving a tab is a focus change, which both auto-save modes write out on.
     if (_active != d && _active.editor.isDirty && self.autoSaveMode != AutoSaveOff) [self autoSaveDoc:_active];
@@ -890,7 +938,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     [self syncHistory];
     [self reloadTabs];
     if (_tree.rootPath && d.path) [_tree revealPath:d.path];
-    if (_panel.isVisible) [_panel makeFirstResponder:self.focusViewOfActive];
+    if (_panel.isVisible && focus) [_panel makeFirstResponder:self.focusViewOfActive];
 }
 
 // Switching a tab's file in place, for a followed link: the same views are reused, so nothing
@@ -930,6 +978,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
         t.dirty = FloatDocDirty(d);
         t.toolTip = d.untitled ? FTL(@"New document (⌘S to choose where to save)") : d.path.stringByAbbreviatingWithTildeInPath;
         t.missing = !d.untitled && d.path.length && ![NSFileManager.defaultManager fileExistsAtPath:d.path];
+        t.preview = d.preview;
         [items addObject:t];
     }
     _tabBar.items = items;
@@ -949,13 +998,16 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     // way back. The active index is over this same all-tabs list.
     NSMutableArray<NSString *> *paths = [NSMutableArray array];
     NSMutableArray<NSNumber *> *lines = [NSMutableArray array];     // where each caret was, 1-based
+    NSMutableArray<NSNumber *> *previews = [NSMutableArray array];  // which one is the preview tab
     for (FloatDoc *d in _docs) {
         if (!d.path) continue;
         [paths addObject:d.path];
         [lines addObject:@(d.restoreLine ?: d.editor ? d.editor.caretLine : 0)];
+        [previews addObject:@(d.preview)];
     }
     [ud() setObject:paths forKey:@"floatOpenTabs"];
     [ud() setObject:lines forKey:@"floatTabLines"];
+    [ud() setObject:previews forKey:@"floatTabPreviews"];
     [ud() setInteger:_active ? (NSInteger)[_docs indexOfObject:_active] : -1 forKey:@"floatActiveTab"];
 }
 
@@ -976,6 +1028,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     NSInteger active = [ud() objectForKey:@"floatActiveTab"] ? [ud() integerForKey:@"floatActiveTab"] : -1;
     NSString *activePath = (active >= 0 && active < (NSInteger)paths.count) ? paths[(NSUInteger)active] : nil;
     NSArray *lines = [ud() arrayForKey:@"floatTabLines"];
+    NSArray *previews = [ud() arrayForKey:@"floatTabPreviews"];
     _restoring = YES;
     for (NSUInteger i = 0; i < paths.count; i++) {
         NSString *p = paths[i];
@@ -986,6 +1039,9 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
         FloatDoc *d = [self isUntitledBackup:p] ? _docs.lastObject : [self docForPath:p];
         if (d.editor && i < lines.count && [lines[i] isKindOfClass:NSNumber.class] && [lines[i] unsignedIntegerValue] > 1)
             d.restoreLine = [lines[i] unsignedIntegerValue];
+        // Still a preview tab, as in the main window's session; restored as a kept tab otherwise.
+        if (!d.untitled && i < previews.count && [previews[i] isKindOfClass:NSNumber.class])
+            d.preview = [previews[i] boolValue] && self.previewTabsEnabled && self.previewTabIndex < 0;
     }
     _restoring = NO;
     FloatDoc *d = activePath ? [self docByPath:activePath] : nil;
@@ -1140,6 +1196,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     if (d && d.editor && d.editor.editCount != d.lastSeenEditCount) {
         d.lastSeenEditCount = d.editor.editCount;
         d.lastEditAt = NSProcessInfo.processInfo.systemUptime;        // the text changed, not the caret
+        if (d.preview) { d.preview = NO; [self reloadTabs]; }          // editing keeps the tab, as in the main window
         d.renderStale = YES;
         // Without this the rendered view never hears about an edit, so turning the preview on
         // showed the text as it was when the file was opened.
@@ -1339,6 +1396,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     if (idx == NSNotFound) return;
     FloatDoc *fresh = [self buildDocFor:d.path];
     if (!fresh) { d.markup.path = d.path; [self docChanged:d]; [self reloadTabs]; return; }
+    fresh.preview = d.preview;
     [d.markup removeFromSuperview];
     [d.mediaView removeFromSuperview];
     _docs[idx] = fresh;
@@ -1506,6 +1564,8 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     FloatDoc *d = _active;
     NSString *from = d.path;
     if (!d || d.editor.isDirty || ![self swapDoc:d toPath:path]) {
+        // Into a tab of its own: the page it came from is kept, as the main window keeps it.
+        if (d.preview) { d.preview = NO; [self reloadTabs]; }
         [self openFile:path];
         return;
     }

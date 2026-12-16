@@ -13,6 +13,8 @@ All notable changes to FeatherView are documented here. The format is based on [
 ### Changed
 
 - The Settings window scrolls when it is taller than the screen, instead of running off its top edge.
+- In the floating workspace, a single click (or an arrow key) in the file tree opens a preview tab that the next single click replaces, and a double click opens a tab that stays, as in the main window. A preview tab is kept by double-clicking it, editing it or **Keep Open**, and follows the main window's **Tabs → Single Click Opens a Preview Tab** setting. Before, every click left a tab open.
+- In the floating workspace's editor, ⌘[ / ⌘] outdent and indent lines as in the main window; elsewhere in the panel they still go back and forward.
 
 ## [1.0.2] — 2026-12-14
 

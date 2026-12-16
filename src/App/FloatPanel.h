@@ -49,7 +49,14 @@
 
 // The file in the active tab, nil when there is none.
 @property (nonatomic, readonly) NSString *openPath;
-- (void)openFile:(NSString *)path;         // in a tab; falls back to onOpenElsewhere
+- (void)openFile:(NSString *)path;         // in a tab that stays; falls back to onOpenElsewhere
+// preview YES: a single click in the tree, which opens a preview tab replaced by the next one, as in
+// the main window (and following its "Single Click Opens a Preview Tab" setting).
+- (void)openFile:(NSString *)path preview:(BOOL)preview;
+// focus NO leaves the keyboard where it is (the tree's arrow keys keep moving through files).
+- (void)openFile:(NSString *)path preview:(BOOL)preview focus:(BOOL)focus;
+- (void)pinTab:(NSInteger)index;           // keep a preview tab open
+@property (nonatomic, readonly) NSInteger previewTabIndex;   // -1 when there is none
 // Can the panel show this file itself (text, markup, an image or a PDF)? The main window asks before
 // offering "Move to Floating Workspace", since anything else would only bounce back to it.
 - (BOOL)canShow:(NSString *)path;

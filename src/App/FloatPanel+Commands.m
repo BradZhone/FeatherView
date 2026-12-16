@@ -405,6 +405,7 @@
     add(FTL(@"Close to the Right"), @selector(tabMenuCloseRight:));
     add(FTL(@"Close All"), @selector(closeAllTabs:));
     [m addItem:NSMenuItem.separatorItem];
+    if (d.preview) add(FTL(@"Keep Open"), @selector(tabMenuPin:));
     if (d.untitled) { add(FTL(@"Save…"), @selector(tabMenuSave:)); return m; }
     if (_tree.rootPath && FOPathIsWithin(d.path, _tree.rootPath)) add(FTL(@"Reveal in File Tree"), @selector(tabMenuRevealInTree:));
     add(FTL(@"Show in Finder"), @selector(tabMenuReveal:));
@@ -423,6 +424,9 @@
 - (void)tabMenuCloseOthers:(NSMenuItem *)s { [self closeOthersThan:s.representedObject]; }
 - (void)tabMenuCloseRight:(NSMenuItem *)s { [self closeRightOf:s.representedObject]; }
 - (void)tabMenuSave:(NSMenuItem *)s { [self saveUntitledDoc:s.representedObject]; }
+- (void)tabMenuPin:(NSMenuItem *)s { [self pinTab:(NSInteger)[_docs indexOfObject:s.representedObject]]; }
+// Tabs → Keep Open (Pin Preview Tab)
+- (void)pinPreviewTab:(id)sender { [self pinTab:(NSInteger)[_docs indexOfObject:_active]]; }
 - (void)tabMenuReveal:(NSMenuItem *)s {
     [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[[NSURL fileURLWithPath:[s.representedObject path]]]];
 }
@@ -535,6 +539,7 @@
     if (a == @selector(closeOtherTabs:) || a == @selector(nextTab:) || a == @selector(previousTab:)) ON(tabs > 1);
     if (a == @selector(selectTabByNumber:)) ON(mi.tag == 9 ? tabs > 0 : (NSUInteger)mi.tag <= tabs);
     if (a == @selector(reopenClosedTab:)) ON(_closed.count > 0);
+    if (a == @selector(pinPreviewTab:)) ON(_active.preview);
     if (a == @selector(toggleFileSidebar:)) { mi.title = self.sidebarVisible ? FTL(@"Hide Sidebar") : FTL(@"Show Sidebar"); return 1; }
     if (a == @selector(showFilesTab:) || a == @selector(reloadTree:)) return 1;
     if (a == @selector(openInDefaultAppAction:)) ON(_active.path && !_active.untitled);
