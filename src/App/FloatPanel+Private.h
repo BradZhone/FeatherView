@@ -46,6 +46,9 @@
 @property (nonatomic, strong) NSURL *fileRef;
 @property (nonatomic) BOOL changedOnDisk;              // changed behind an unsaved tab; said once
 @property (nonatomic) NSUInteger restoreLine;          // caret line to put back when first shown (1-based)
+// A tab opened by a single click: the next single click replaces it, as in the main window. It is
+// kept (pinned) by a double click, by editing it, or by Keep Open.
+@property (nonatomic) BOOL preview;
 @end
 
 BOOL FloatDocDirty(FloatDoc *d);

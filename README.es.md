@@ -177,7 +177,7 @@ Cada archivo se abre en la vista que mejor le conviene. **Visualización → Pre
 | Mostrar archivos ocultos | ⇧⌘. | Ampliar / reducir / restablecer zoom | ⌘= / ⌘- / ⌘0 |
 | Abrir como texto / hexadecimal | ⌥⌘1 / ⌥⌘2 | Ajustes | ⌘, |
 
-Dentro del espacio de trabajo flotante: ⌘N nuevo borrador, ⇧⌘N nueva carpeta, ⌘S guardar, ⌥⌘S guardar todo, ⌘W cerrar pestaña, ⇧⌘T reabrirla, ⌘1…⌘9 ir a una pestaña, ⌃⇥ o ⇧⌘] / ⇧⌘[ pestaña siguiente / anterior, ⌘F / ⌥⌘F buscar / reemplazar, ⌘L ir a la línea, ⌘P apertura rápida, ⌘+ / ⌘- zoom, ⇧⌘V código fuente / previsualización, ⌥⌘V en paralelo, ⌘B barra lateral, ⌘[ / ⌘] atrás / adelante, Esc cierra la barra de búsqueda y, después, oculta el panel.
+Dentro del espacio de trabajo flotante: ⌘N nuevo borrador, ⇧⌘N nueva carpeta, ⌘S guardar, ⌥⌘S guardar todo, ⌘W cerrar pestaña, ⇧⌘T reabrirla, ⌘1…⌘9 ir a una pestaña, ⌃⇥ o ⇧⌘] / ⇧⌘[ pestaña siguiente / anterior, ⌘F / ⌥⌘F buscar / reemplazar, ⌘L ir a la línea, ⌘P apertura rápida, ⌘+ / ⌘- zoom, ⇧⌘V código fuente / previsualización, ⌥⌘V en paralelo, ⌘B barra lateral, ⌘[ / ⌘] atrás / adelante (en el editor, reducir / aumentar la sangría), Esc cierra la barra de búsqueda y, después, oculta el panel.
 
 ## Configuración
 

@@ -177,7 +177,7 @@ Each file opens in the view that suits it. **View → Preview** (⇧⌘V), **Sid
 | Show hidden files | ⇧⌘. | Zoom in / out / reset | ⌘= / ⌘- / ⌘0 |
 | Open as text / hex | ⌥⌘1 / ⌥⌘2 | Settings | ⌘, |
 
-Inside the floating workspace: ⌘N new draft, ⇧⌘N new folder, ⌘S save, ⌥⌘S save all, ⌘W close tab, ⇧⌘T reopen it, ⌘1…⌘9 go to a tab, ⌃⇥ or ⇧⌘] / ⇧⌘[ next / previous tab, ⌘F / ⌥⌘F find / replace, ⌘L go to line, ⌘P quick open, ⌘+ / ⌘- zoom, ⇧⌘V source / preview, ⌥⌘V side by side, ⌘B sidebar, ⌘[ / ⌘] back / forward, Esc close the find bar, then hide.
+Inside the floating workspace: ⌘N new draft, ⇧⌘N new folder, ⌘S save, ⌥⌘S save all, ⌘W close tab, ⇧⌘T reopen it, ⌘1…⌘9 go to a tab, ⌃⇥ or ⇧⌘] / ⇧⌘[ next / previous tab, ⌘F / ⌥⌘F find / replace, ⌘L go to line, ⌘P quick open, ⌘+ / ⌘- zoom, ⇧⌘V source / preview, ⌥⌘V side by side, ⌘B sidebar, ⌘[ / ⌘] back / forward (outdent / indent in the editor), Esc close the find bar, then hide.
 
 ## Configuration
 

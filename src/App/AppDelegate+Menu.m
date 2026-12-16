@@ -365,7 +365,7 @@ static __weak NSResponder *gFocusOverride;
             // panel does itself (find, zoom, its tabs and tree) is answered by FloatPanel+Commands
             @"newTerminal:", @"toggleTerminalPanel:",
             @"splitEditor:", @"focusPane:", @"toggleMaximizeSplit:",
-            @"firstTab:", @"lastTab:", @"pinPreviewTab:",
+            @"firstTab:", @"lastTab:",
             @"openFolder:", @"switchWorkspace:", @"openRecent:", @"clearRecent:",
             @"searchWorkspace:", @"nextSearchResult:", @"previousSearchResult:",
             @"newWindow:", @"togglePreviewFullScreen:", @"revealRootInFinder:",

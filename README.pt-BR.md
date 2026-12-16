@@ -177,7 +177,7 @@ Cada arquivo abre na visualização mais adequada a ele. **Visualizar → Pré-v
 | Mostrar arquivos ocultos | ⇧⌘. | Ampliar / reduzir / redefinir zoom | ⌘= / ⌘- / ⌘0 |
 | Abrir como texto / hexadecimal | ⌥⌘1 / ⌥⌘2 | Ajustes | ⌘, |
 
-Dentro do espaço de trabalho flutuante: ⌘N novo rascunho, ⇧⌘N nova pasta, ⌘S salvar, ⌥⌘S salvar tudo, ⌘W fechar aba, ⇧⌘T reabri-la, ⌘1…⌘9 ir para uma aba, ⌃⇥ ou ⇧⌘] / ⇧⌘[ próxima / anterior aba, ⌘F / ⌥⌘F buscar / substituir, ⌘L ir para a linha, ⌘P abertura rápida, ⌘+ / ⌘- zoom, ⇧⌘V código-fonte / pré-visualização, ⌥⌘V lado a lado, ⌘B barra lateral, ⌘[ / ⌘] voltar / avançar, Esc fecha a barra de busca e, em seguida, oculta o painel.
+Dentro do espaço de trabalho flutuante: ⌘N novo rascunho, ⇧⌘N nova pasta, ⌘S salvar, ⌥⌘S salvar tudo, ⌘W fechar aba, ⇧⌘T reabri-la, ⌘1…⌘9 ir para uma aba, ⌃⇥ ou ⇧⌘] / ⇧⌘[ próxima / anterior aba, ⌘F / ⌥⌘F buscar / substituir, ⌘L ir para a linha, ⌘P abertura rápida, ⌘+ / ⌘- zoom, ⇧⌘V código-fonte / pré-visualização, ⌥⌘V lado a lado, ⌘B barra lateral, ⌘[ / ⌘] voltar / avançar (no editor, diminuir / aumentar o recuo), Esc fecha a barra de busca e, em seguida, oculta o painel.
 
 ## Configuração
 
