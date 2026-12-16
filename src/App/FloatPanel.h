@@ -134,6 +134,9 @@
 // Hide as soon as the panel stops being the key window (off by default: this is a workspace to leave
 // open, not a launcher). Persisted.
 @property (nonatomic) BOOL hidesWhenInactive;
+// A mouse press in another app or another window of this one, as the panel's monitors report it.
+// Hides the panel when the setting above is on, whether or not the panel ever got the keyboard.
+- (void)clickedElsewhere;
 
 @end
 

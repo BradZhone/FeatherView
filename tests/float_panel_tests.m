@@ -30,6 +30,7 @@
 - (void)openTerminalHere:(id)sender;
 - (void)replaceAllAction:(id)sender;
 - (void)selectTabByNumber:(NSMenuItem *)sender;
+- (BOOL)isElsewhere:(NSWindow *)w;
 - (void)closeOtherTabs:(id)sender;
 - (void)closeTab:(id)sender;
 - (void)splitPreview:(id)sender;
@@ -896,6 +897,32 @@ static void hidesOnBlurElsewhere(NSString *dir) {
     [NSWorkspace.sharedWorkspace.notificationCenter postNotificationName:NSWorkspaceActiveSpaceDidChangeNotification object:nil];
     spin(0.1);
     CHECK(!fp.visible, "switching desktop hides the panel");
+
+    // A click in another app, with the panel never having been key (as here: a test process can't
+    // make it key, which is the state a show whose activation didn't take leaves it in).
+    showSettled();
+    CHECK(fp.visible && !fp.panel.isKeyWindow, "shown without the keyboard");
+    [fp clickedElsewhere];
+    spin(0.1);
+    CHECK(!fp.visible, "a click in another app hides the panel even though it never had the keyboard");
+    // Even straight after showing: the reader's own click is never one of the show's focus moves.
+    // (Grace here let the app in front take the keyboard back in that window, and the next click
+    // then found the panel unfocused and left it up.)
+    [fp show];
+    [fp clickedElsewhere];
+    CHECK(!fp.visible, "a click straight after showing hides it too");
+    showSettled();
+    CHECK([fp isElsewhere:other], "a click in another window of the app counts");
+    CHECK(![fp isElsewhere:fp.panel] && ![fp isElsewhere:nil], "a click in the panel, or in no window, doesn't");
+    NSPanel *child = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 100, 60) styleMask:NSWindowStyleMaskBorderless
+                                                  backing:NSBackingStoreBuffered defer:YES];
+    [fp.panel addChildWindow:child ordered:NSWindowAbove];
+    CHECK(![fp isElsewhere:child], "nor one in a window of the panel's own (⌘P's picker)");
+    [fp.panel removeChildWindow:child];
+    FTSettings.shared.floatHidesWhenInactive = NO;
+    [fp clickedElsewhere];
+    CHECK(fp.visible, "with the setting off, a click elsewhere leaves it up");
+    FTSettings.shared.floatHidesWhenInactive = YES;
 
     // Right after showing, the show's own focus moves are not mistaken for the reader leaving.
     [fp show];
