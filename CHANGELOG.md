@@ -6,6 +6,8 @@ All notable changes to FeatherView are documented here. The format is based on [
 
 ## [Unreleased]
 
+## [1.0.3] — 2026-12-16
+
 ### Added
 
 - **Nine more languages**: Traditional Chinese, Japanese, Korean, German, French, Spanish, Portuguese (Brazil), Russian and Italian, for the whole interface and the README. FeatherView picks the first of its languages in the system's language order; **Settings → Language** sets one for FeatherView alone (shown from the next launch, with **Reopen Now** to restart straight away). The choice is the same one System Settings → Language & Region → Applications makes, so the two stay in step.
@@ -15,6 +17,10 @@ All notable changes to FeatherView are documented here. The format is based on [
 - The Settings window scrolls when it is taller than the screen, instead of running off its top edge.
 - In the floating workspace, a single click (or an arrow key) in the file tree opens a preview tab that the next single click replaces, and a double click opens a tab that stays, as in the main window. A preview tab is kept by double-clicking it, editing it or **Keep Open**, and follows the main window's **Tabs → Single Click Opens a Preview Tab** setting. Before, every click left a tab open.
 - In the floating workspace's editor, ⌘[ / ⌘] outdent and indent lines as in the main window; elsewhere in the panel they still go back and forward.
+
+### Fixed
+
+- With **Hide it as soon as it loses the keyboard** on, the floating workspace sometimes needed two clicks elsewhere to hide, or stayed up: when the app in front took the keyboard back just after the shortcut showed the panel, the panel was left on screen without it, and the first click went by unnoticed. A click in any other app or another FeatherView window now hides it either way, even right after it appears.
 
 ## [1.0.2] — 2026-12-14
 
@@ -255,6 +261,7 @@ First packaged release. The project was renamed **FeatherView**.
 - Multi-selection and batch operations in the file tree; SVG and TypeScript detection; new icon and colour scheme.
 - Native Markdown rendering, HTML preview, image, PDF and hex viewers, minimap, auto-save, session restore.
 
+[1.0.3]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.3
 [1.0.2]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.2
 [1.0.1]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.1
 [1.0.0]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.0

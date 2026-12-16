@@ -155,6 +155,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
     [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:self];
+    [self stopWatchingClicks];
     [_watcher stop];
 }
 
@@ -1686,6 +1687,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     [_panel orderFrontRegardless];
     [NSApp activateIgnoringOtherApps:YES];
     [_panel makeKeyAndOrderFront:nil];
+    [self watchClicksElsewhere];
     if (_tree.rootPath) [_tree refreshInBackground];
     [self checkExternalChanges];
     if (self.sidebarVisible) [_panel makeFirstResponder:_outline];
@@ -1697,6 +1699,7 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     [self persistTabs];                 // with the carets as they are now
     [_panel saveFrameUsingName:_frameName];
     [_panel orderOut:nil];
+    [self stopWatchingClicks];
     // Back to the app the reader came from. Without this, hiding the panel leaves FeatherView
     // active and its main window in front — they asked for a glance, not a switch.
     NSRunningApplication *back = _cameFrom;
@@ -1763,6 +1766,41 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
 
 // Showing can itself move the reader to another desktop; that one is not a reason to hide.
 - (void)activeSpaceChanged:(NSNotification *)n { if (!self.justShown) [self hideForBlur]; }
+
+// Everything above needs the panel to have had the keyboard first. The show's activation can be
+// taken back straight away (the app in front reclaiming it inside the grace period), leaving the
+// panel up over another app without being key: nothing ever resigns, and a click elsewhere left it
+// there. Mouse presses can't be missed that way. A global monitor sees those in other apps (mouse
+// events need no Accessibility permission); a local one sees those in this app's other windows,
+// where a first click that only activates the app can hand the keyboard back to the panel. A
+// press is the reader's own doing, so no grace period applies.
+- (void)watchClicksElsewhere {
+    NSEventMask presses = NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown | NSEventMaskOtherMouseDown;
+    __weak FloatPanel *weak = self;
+    if (!_clickMonitor)
+        _clickMonitor = [NSEvent addGlobalMonitorForEventsMatchingMask:presses handler:^(NSEvent *e) { [weak clickedElsewhere]; }];
+    if (!_localClickMonitor)
+        _localClickMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:presses handler:^NSEvent *(NSEvent *e) {
+            FloatPanel *me = weak;
+            if (me && [me isElsewhere:e.window]) [me clickedElsewhere];
+            return e;
+        }];
+}
+
+- (void)stopWatchingClicks {
+    if (_clickMonitor) [NSEvent removeMonitor:_clickMonitor];
+    if (_localClickMonitor) [NSEvent removeMonitor:_localClickMonitor];
+    _clickMonitor = _localClickMonitor = nil;
+}
+
+// Another window of this app the reader can work in (the main window, Settings), not the panel,
+// its sheets or ⌘P's picker, and not a menu, popover or tooltip (none has a title bar).
+- (BOOL)isElsewhere:(NSWindow *)w {
+    return w && w != _panel && w.sheetParent != _panel && w.parentWindow != _panel
+        && (w.styleMask & NSWindowStyleMaskTitled);
+}
+
+- (void)clickedElsewhere { [self hideForBlur]; }
 
 - (void)windowDidResize:(NSNotification *)n {
     if (!_sidebar.hidden) _treeWidth = _sidebar.frame.size.width;

@@ -84,6 +84,7 @@ BOOL FloatDocDirty(FloatDoc *d);
     NSInteger _modalDepth; // a runModal alert / save panel of ours is up: don't let hide-on-blur take it down
     NSTimeInterval _shownAt;   // uptime of the last show, so the show's own focus moves don't count as blur
     QuickPicker *_picker;
+    id _clickMonitor, _localClickMonitor;   // mouse presses elsewhere while the panel is up, for hide-on-blur
 }
 - (void)activateDoc:(FloatDoc *)d;
 - (void)docChanged:(FloatDoc *)d;
