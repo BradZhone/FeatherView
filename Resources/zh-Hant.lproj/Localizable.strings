@@ -570,3 +570,7 @@
 "Shown from the next time FeatherView opens." = "下次打開 FeatherView 時生效。";
 "Reopen Now" = "立即重新打開";
 "Language:" = "語言：";
+"Open File" = "開啟檔案";
+"Open as Workspace" = "作為工作區開啟";
+"Not Found" = "找不到";
+"Open Enclosing Folder as Workspace" = "以所在資料夾為工作區開啟";

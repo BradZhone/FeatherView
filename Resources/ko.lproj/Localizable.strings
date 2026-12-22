@@ -558,3 +558,7 @@
 "⌘N, no need to save it first" = "⌘N, 먼저 저장할 필요 없음";
 "⌘⌫ removes from the list" = "⌘⌫ 키를 누르면 목록에서 제거";
 "⚠️ %@ (showing the last version that parsed)" = "⚠️ %@ (마지막으로 구문 분석에 성공한 버전 표시 중)";
+"Open File" = "파일 열기";
+"Open as Workspace" = "작업 공간으로 열기";
+"Not Found" = "찾을 수 없음";
+"Open Enclosing Folder as Workspace" = "파일이 있는 폴더를 작업 공간으로 열기";

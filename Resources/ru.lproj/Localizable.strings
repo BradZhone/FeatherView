@@ -570,3 +570,7 @@
 "Shown from the next time FeatherView opens." = "Вступит в силу при следующем открытии FeatherView.";
 "Reopen Now" = "Перезапустить сейчас";
 "Language:" = "Язык:";
+"Open File" = "Открыть файл";
+"Open as Workspace" = "Открыть как рабочую область";
+"Not Found" = "Не найдено";
+"Open Enclosing Folder as Workspace" = "Открыть папку с файлом как рабочую область";

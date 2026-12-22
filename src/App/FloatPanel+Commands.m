@@ -12,6 +12,7 @@
 #import "FileOps.h"
 #import "Localization.h"
 #import "ContentController.h"
+#import "PathPick.h"
 
 // The menu bar's commands while the panel is the key window. The panel is its window's delegate,
 // which sits in the responder chain ahead of the app delegate, so a nil-target menu item (and its
@@ -409,6 +410,8 @@
     if (d.untitled) { add(FTL(@"Save…"), @selector(tabMenuSave:)); return m; }
     if (_tree.rootPath && FOPathIsWithin(d.path, _tree.rootPath)) add(FTL(@"Reveal in File Tree"), @selector(tabMenuRevealInTree:));
     add(FTL(@"Show in Finder"), @selector(tabMenuReveal:));
+    if (![d.path.stringByDeletingLastPathComponent isEqualToString:_tree.rootPath])
+        add(FTL(@"Open Enclosing Folder as Workspace"), @selector(tabMenuOpenEnclosingFolder:));
     add(FTL(@"Open in Terminal"), @selector(tabMenuOpenTerminal:));
     [m addItem:NSMenuItem.separatorItem];
     add(FTL(@"Copy Path"), @selector(tabMenuCopyPath:));
@@ -430,6 +433,15 @@
 - (void)tabMenuReveal:(NSMenuItem *)s {
     [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[[NSURL fileURLWithPath:[s.representedObject path]]]];
 }
+// The folder holding the file joins the panel's folders and is switched to; the tab stays open and
+// the file is revealed in the tree.
+- (void)tabMenuOpenEnclosingFolder:(NSMenuItem *)s {
+    FloatDoc *d = s.representedObject;
+    if (!d.path.length) return;
+    [self addFolder:d.path.stringByDeletingLastPathComponent];
+    if (_tree.rootPath) [_tree revealPath:d.path];
+}
+
 - (void)tabMenuRevealInTree:(NSMenuItem *)s {
     if (!self.sidebarVisible) self.sidebarVisible = YES;
     [_tree revealPath:[s.representedObject path]];
@@ -470,7 +482,9 @@
                 idx = a;
             }
             if (gen.value != g) return;
-            NSMutableArray *items = [NSMutableArray arrayWithCapacity:idx.count];
+            NSMutableArray *items = [NSMutableArray arrayWithCapacity:idx.count + 1];
+            FTPathQuery *pq = [FTPathQuery queryWithText:q];
+            if (pq) [items addObject:FTPathPickItem(pq)];       // a typed path comes first, whatever else matches
             for (NSNumber *n in idx) {
                 NSString *rel = paths[n.unsignedIntegerValue];
                 [items addObject:[PickerItem title:rel.lastPathComponent subtitle:rel.stringByDeletingLastPathComponent payload:rel]];
@@ -484,7 +498,10 @@
     };
     __weak FloatPanel *weak = self;
     p.onQuery = ^(NSString *q) { refilter(); };
-    p.onPick = ^(PickerItem *it) { [weak openFile:[root stringByAppendingPathComponent:it.payload]]; };
+    p.onPick = ^(PickerItem *it) {
+        if ([it.payload isKindOfClass:FTPathQuery.class]) { [weak openPathQuery:it.payload]; return; }
+        [weak openFile:[root stringByAppendingPathComponent:it.payload]];
+    };
     p.onDismiss = ^{
         [list cancel];
         FloatPanel *me = weak;
@@ -493,6 +510,18 @@
     _picker = p;
     [p showInWindow:_panel];
     [list startWithProgress:^(BOOL done) { refilter(); }];
+}
+
+// A typed path: a file opens here (a kind the panel can't show goes to the main window), a folder is
+// added to the panel's folders and switched to, a path that isn't there just beeps.
+- (void)openPathQuery:(FTPathQuery *)q {
+    if (q.kind == FTPathQueryFolder) { [self addFolder:q.path]; return; }
+    if (q.kind != FTPathQueryFile) { NSBeep(); return; }
+    [self openFile:q.path];
+    if (!q.line || ![_active.path isEqualToString:q.path] || !_active.editor) return;
+    if (_active.preview) { _active.preview = NO; [self reloadTabs]; }
+    [_active.editor selectLine:q.line column:MAX(q.column, (NSUInteger)1) length:0];
+    [_panel makeFirstResponder:_active.editor];
 }
 
 - (QuickPicker *)quickPicker { return _picker; }

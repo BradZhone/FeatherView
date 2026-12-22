@@ -2434,6 +2434,11 @@ static NSString *suggestedName(TextEditorView *ed, NSString *fallback) {
     };
 }
 
+- (NSMenu *)tabMenuForPath:(NSString *)path {
+    for (Doc *d in _docs) if ([d.path isEqualToString:path]) return [self menuForTab:d];
+    return nil;
+}
+
 - (NSMenu *)menuForTab:(Doc *)d {
     NSMenu *m = [[NSMenu alloc] initWithTitle:@""];
     void (^add)(NSString *, SEL) = ^(NSString *t, SEL s) {
@@ -2450,6 +2455,8 @@ static NSString *suggestedName(TextEditorView *ed, NSString *fallback) {
     if (d.untitled) { add(FTL(@"Save…"), @selector(menuSave:)); return m; }
     if (_onRevealInTree) add(FTL(@"Reveal in File Tree"), @selector(menuRevealInTree:));
     add(FTL(@"Show in Finder"), @selector(menuReveal:));
+    if (_onOpenEnclosingFolder && ![d.path.stringByDeletingLastPathComponent isEqualToString:_workspaceRoot])
+        add(FTL(@"Open Enclosing Folder as Workspace"), @selector(menuOpenEnclosingFolder:));
     add(FTL(@"Open in Terminal"), @selector(menuOpenTerminal:));
     [m addItem:NSMenuItem.separatorItem];
     add(FTL(@"Copy Path"), @selector(menuCopyPath:));
@@ -2466,6 +2473,11 @@ static NSString *suggestedName(TextEditorView *ed, NSString *fallback) {
 // Save first (the panel reads the file from disk and refuses one the window is still editing), then
 // hand it over and close the tab here — the file is now in the panel, lossless.
 - (void)menuMoveToFloat:(NSMenuItem *)s { [self moveDocToFloat:s.representedObject]; }
+
+- (void)menuOpenEnclosingFolder:(NSMenuItem *)s {
+    Doc *d = s.representedObject;
+    if (d.path.length && _onOpenEnclosingFolder) _onOpenEnclosingFolder(d.path);
+}
 
 - (BOOL)moveDocToFloat:(Doc *)d {
     if (!d.path || d.untitled || d.terminal || !_openInFloat || !(_canOpenInFloat && _canOpenInFloat(d.path))) return NO;

@@ -6,6 +6,11 @@ All notable changes to FeatherView are documented here. The format is based on [
 
 ## [Unreleased]
 
+### Added
+
+- **Open by path.** Quick Open (⌘P) also takes a typed absolute path or a `~/…` path: a file opens (with `:line` or `:line:column` to jump there), a folder becomes the workspace (in the floating workspace, a folder in its list), and a path that isn’t there is shown as Not Found.
+- **Open Enclosing Folder as Workspace** in a tab’s menu, in the main window and the floating workspace: the folder holding the file becomes the workspace (in the panel it joins the panel’s folders), with the file open and revealed in the tree.
+
 ## [1.0.3] — 2026-12-16
 
 ### Added

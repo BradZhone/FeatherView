@@ -16,7 +16,7 @@ FRAMEWORKS := -framework Cocoa -framework CoreText -framework ImageIO -framework
 LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
 # Foundation-only code, tested without AppKit
-CORE_SRC := src/Support/Localization.m src/Editor/PieceTable.m src/Editor/PieceTable+Search.m src/Files/FileKind.m src/Files/FileWalker.m \
+CORE_SRC := src/Support/Localization.m src/Support/FTPathQuery.m src/Editor/PieceTable.m src/Editor/PieceTable+Search.m src/Files/FileKind.m src/Files/FileWalker.m \
             src/Files/FileOps.m src/Search/WorkspaceSearch.m src/Preview/TableModel.m src/Preview/JSONTree.m src/Preview/Notebook.m \
             src/Files/ZipArchive.m src/Preview/XLXML.m src/Preview/XLNumberFormat.m src/Preview/XLStyles.m src/Preview/XLWorkbook.m \
             src/Preview/XLSheet.m src/Preview/XLSheetEdit.m src/Preview/XLSave.m \

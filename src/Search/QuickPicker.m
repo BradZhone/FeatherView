@@ -30,6 +30,8 @@
 }
 
 - (NSString *)query { return _field.stringValue; }
+- (NSArray<PickerItem *> *)items { return _items; }
+-(void)setQueryText:(NSString *)text { _field.stringValue = text ?: @""; if (self.onQuery) self.onQuery(_field.stringValue); }
 
 - (void)showInWindow:(NSWindow *)parent {
     _parent = parent;

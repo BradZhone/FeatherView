@@ -558,3 +558,7 @@
 "⌘N, no need to save it first" = "⌘N, sem precisar salvar antes";
 "⌘⌫ removes from the list" = "⌘⌫ remove da lista";
 "⚠️ %@ (showing the last version that parsed)" = "⚠️ %@ (exibindo a última versão analisada com sucesso)";
+"Open File" = "Abrir arquivo";
+"Open as Workspace" = "Abrir como espaço de trabalho";
+"Not Found" = "Não encontrado";
+"Open Enclosing Folder as Workspace" = "Abrir a pasta acima como espaço de trabalho";
