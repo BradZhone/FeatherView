@@ -574,3 +574,5 @@
 "Open as Workspace" = "作為工作區開啟";
 "Not Found" = "找不到";
 "Open Enclosing Folder as Workspace" = "以所在資料夾為工作區開啟";
+"Open by Path…" = "按路徑打開…";
+"Type a path, starting with / or ~" = "輸入路徑，以 / 或 ~ 開頭";

@@ -562,3 +562,5 @@
 "Open as Workspace" = "Ouvrir comme espace de travail";
 "Not Found" = "Introuvable";
 "Open Enclosing Folder as Workspace" = "Ouvrir le dossier parent comme espace de travail";
+"Open by Path…" = "Ouvrir par chemin…";
+"Type a path, starting with / or ~" = "Saisissez un chemin commençant par / ou ~";

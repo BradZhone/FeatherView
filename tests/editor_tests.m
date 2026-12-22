@@ -29,6 +29,7 @@
 #import <PDFKit/PDFKit.h>
 @interface AppDelegate (PickerTesting)
 - (void)quickOpen:(id)sender;
+- (void)openByPath:(id)sender;
 @end
 #include <sys/stat.h>
 #include <sys/xattr.h>
@@ -1697,6 +1698,21 @@ static void typedPaths(NSString *dir) {
           "a typed file path is the first row, saying it opens the file");
     p.onPick(first); spin(0.3);
     CHECK([d->_content.currentPath isEqualToString:g], "picking it opens the file (%s)", d->_content.currentPath.UTF8String);
+    [p dismiss]; spin(0.1);
+
+    // A file outside the workspace: the status bar offers its folder as the workspace.
+    NSButton *hint = [d->_content valueForKey:@"outsideHint"];
+    CHECK(hint != nil, "there is a status-bar hint");
+    [d openFile:o]; spin(0.2);
+    CHECK(!hint.hidden && hint.superview != nil, "shown for a file outside the workspace");
+    [NSApp sendAction:hint.action to:hint.target from:hint]; spin(0.3);
+    CHECK([d->_tree.rootPath isEqualToString:out], "clicking it opens the file's folder as the workspace");
+    CHECK(hint.hidden, "and the hint goes once the file is inside it");
+
+    // File → Open by Path…: the picker on /, nothing to search.
+    [d openByPath:nil]; spin(0.4);
+    p = d->_picker;
+    CHECK(p != nil && p.items.count > 0 && [p.items.firstObject.payload isKindOfClass:FTPathQuery.class], "Open by Path puts up the picker on /");
     [p dismiss]; spin(0.1);
 
     [d quickOpen:nil]; spin(0.4);

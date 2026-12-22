@@ -201,6 +201,7 @@ static NSString *sizeString(off_t n) {
 @property (nonatomic) NSTextField *label;
 @property (nonatomic) NSView *tools;
 @property (nonatomic) NSButton *terminalButton;
+@property (nonatomic) NSButton *hint;        // left of the tools: open the file's folder as workspace
 @end
 
 @implementation StatusBarView
@@ -220,7 +221,10 @@ static NSString *sizeString(off_t n) {
     CGFloat tb = _terminalButton.frame.size.width + 6;
     if (tw) _tools.frame = NSMakeRect(b.size.width - tw - tb - 4, 1, tw, b.size.height - 2);
     _terminalButton.frame = NSMakeRect(b.size.width - tb, 1, _terminalButton.frame.size.width, b.size.height - 2);
-    _label.frame = NSMakeRect(10, 3, MAX(0, b.size.width - 20 - tb - (tw ? tw + 8 : 0)), 16);
+    CGFloat hw = _hint && !_hint.hidden ? _hint.fittingSize.width + 8 : 0;
+    if (hw > b.size.width - 200) hw = 0;               // same for the hint
+    if (hw) _hint.frame = NSMakeRect(b.size.width - tb - (tw ? tw + 8 : 0) - hw, 1, hw - 8, b.size.height - 2);
+    _label.frame = NSMakeRect(10, 3, MAX(0, b.size.width - 20 - tb - (tw ? tw + 8 : 0) - hw), 16);
 }
 @end
 
@@ -239,6 +243,7 @@ NSNotificationName const FTZoomDefaultsDidChange = @"FTZoomDefaultsDidChange";
     BOOL _syncingFocus;
     NSTextField *_status;
     StatusBarView *_statusBar;
+    NSButton *_outsideHint;
     NSMutableArray<Doc *> *_docs;
     Doc *_active;
     TerminalPanel *_terminalPanel;
@@ -394,6 +399,16 @@ NSNotificationName const FTZoomDefaultsDidChange = @"FTZoomDefaultsDidChange";
     [tbtn sizeToFit];
     bar.terminalButton = tbtn;
     [bar addSubview:tbtn];
+    NSButton *hint = [NSButton buttonWithTitle:FTL(@"Open Enclosing Folder as Workspace") target:self action:@selector(openEnclosingFolderAction:)];
+    hint.bordered = NO;
+    hint.font = [NSFont systemFontOfSize:11];
+    hint.contentTintColor = NSColor.controlAccentColor;
+    hint.toolTip = FTL(@"Open Enclosing Folder as Workspace");
+    hint.hidden = YES;
+    [hint sizeToFit];
+    bar.hint = hint;
+    _outsideHint = hint;
+    [bar addSubview:hint];
     [bar resizeSubviewsWithOldSize:bar.bounds.size];
     _statusBar = bar;
     [_root addSubview:bar];
@@ -792,6 +807,22 @@ static BOOL docDirty(Doc *d) { return d.untitled ? untitledHasText(d) : d.savabl
     if (![root isEqualToString:_workspaceRoot]) [_closed removeAllObjects];    // Reopen Closed Tab stays in its workspace
     _workspaceRoot = [root copy];
     for (Doc *d in _docs) d.markup.root = root;
+    [self updateOutsideHint];
+}
+
+// A tab outside the workspace has no place in the tree. The status bar offers the way back: open
+// the folder holding it as the workspace.
+- (void)updateOutsideHint {
+    Doc *d = _active;
+    BOOL show = d && d.path.length && !d.untitled && !d.terminal && _workspaceRoot.length && _onOpenEnclosingFolder
+                && !FOPathIsWithin(d.path, _workspaceRoot);
+    if (_outsideHint.hidden == !show) return;
+    _outsideHint.hidden = !show;
+    [_statusBar resizeSubviewsWithOldSize:_statusBar.bounds.size];
+}
+
+- (void)openEnclosingFolderAction:(id)sender {
+    if (_active.path.length && _onOpenEnclosingFolder) _onOpenEnclosingFolder(_active.path);
 }
 
 - (NSUInteger)dirtyCount {
@@ -1438,6 +1469,7 @@ static const CGFloat kZoomScrollStep = 18;        // trackpad points per step, â
     [self installActive:focus];
     [self reloadTabs];
     [self stateChanged];
+    [self updateOutsideHint];
     if (self.onActivate) self.onActivate(d.untitled ? nil : d.path);
 }
 

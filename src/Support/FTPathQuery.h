@@ -18,3 +18,10 @@ typedef NS_ENUM(NSInteger, FTPathQueryKind) {
 + (instancetype)queryWithText:(NSString *)text;   // nil when the text isn't a path
 - (NSString *)displayPath;                        // with ~ for the home folder
 @end
+
+// While a path is being typed: what the folder it points into offers. "/Users/me/doc" lists the
+// entries of /Users/me whose names start with "doc"; "/Users/me/doc/" lists all of /Users/me/doc.
+// Folders and files, hidden ones only when the name starts with ".". The exact path typed is left
+// out (the picker lists it first). Up to `limit`; empty when the text isn't a path or its folder
+// isn't there.
+NSArray<FTPathQuery *> *FTPathCompletions(NSString *text, NSUInteger limit);

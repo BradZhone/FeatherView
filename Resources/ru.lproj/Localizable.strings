@@ -574,3 +574,5 @@
 "Open as Workspace" = "Открыть как рабочую область";
 "Not Found" = "Не найдено";
 "Open Enclosing Folder as Workspace" = "Открыть папку с файлом как рабочую область";
+"Open by Path…" = "Открыть по пути…";
+"Type a path, starting with / or ~" = "Введите путь, начинающийся с / или ~";

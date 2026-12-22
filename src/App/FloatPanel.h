@@ -153,6 +153,7 @@
 - (BOOL)reopenClosed;                      // ⇧⌘T; NO when there is nothing to reopen
 - (NSMenu *)menuForTabAtIndex:(NSInteger)index;
 - (void)quickOpen:(id)sender;              // ⌘P over the panel's folder
+- (void)openByPath:(id)sender;             // File → Open by Path…
 - (QuickPicker *)quickPicker;             // the picker on show, if any
 // A tab handed to the main window: saved if it has to be, opened there, closed here.
 - (BOOL)moveTabToMainWindow:(NSInteger)index;

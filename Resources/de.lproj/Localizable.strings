@@ -574,3 +574,5 @@
 "Open as Workspace" = "Als Arbeitsbereich öffnen";
 "Not Found" = "Nicht gefunden";
 "Open Enclosing Folder as Workspace" = "Übergeordneten Ordner als Arbeitsbereich öffnen";
+"Open by Path…" = "Nach Pfad öffnen…";
+"Type a path, starting with / or ~" = "Pfad eingeben, beginnend mit / oder ~";

@@ -562,3 +562,5 @@
 "Open as Workspace" = "Abrir como espacio de trabajo";
 "Not Found" = "No encontrado";
 "Open Enclosing Folder as Workspace" = "Abrir la carpeta contenedora como espacio de trabajo";
+"Open by Path…" = "Abrir por ruta…";
+"Type a path, starting with / or ~" = "Escribe una ruta que empiece por / o ~";

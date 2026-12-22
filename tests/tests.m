@@ -724,6 +724,30 @@ static void pathQueries(void) {
     CHECK(q.kind == FTPathQueryMissing, "a path that isn't there says so rather than not being a path");
     q = [FTPathQuery queryWithText:[dir stringByAppendingPathComponent:@"nope.md:4"]];
     CHECK(q.kind == FTPathQueryMissing, "and the same with a line on it");
+
+    // Typing a path lists what the folder offers for it.
+    NSString *sub = [dir stringByAppendingPathComponent:@"sub"];
+    [NSFileManager.defaultManager createDirectoryAtPath:sub withIntermediateDirectories:YES attributes:nil error:nil];
+    [@"x\n" writeToFile:[dir stringByAppendingPathComponent:@"a2.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    [@"x\n" writeToFile:[dir stringByAppendingPathComponent:@".hidden"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    NSArray<FTPathQuery *> *cs = FTPathCompletions([dir stringByAppendingString:@"/"], 50);
+    NSMutableArray *names = [NSMutableArray array];
+    for (FTPathQuery *c in cs) [names addObject:c.path.lastPathComponent];
+    CHECK(cs.count == 5 && [names containsObject:@"sub"] && [names containsObject:@"a.md"] && [names containsObject:@"a2.txt"]
+          && ![names containsObject:@".hidden"], "a folder path lists its entries, hidden ones left out (%s)", [names.description UTF8String]);
+    BOOL folderKind = NO;
+    for (FTPathQuery *c in cs) if ([c.path isEqualToString:sub]) folderKind = c.kind == FTPathQueryFolder;
+    CHECK(folderKind, "folders are listed as folders");
+    cs = FTPathCompletions([dir stringByAppendingString:@"/a"], 50);
+    names = [NSMutableArray array];
+    for (FTPathQuery *c in cs) [names addObject:c.path.lastPathComponent];
+    CHECK(cs.count == 2 && [names containsObject:@"a.md"] && [names containsObject:@"a2.txt"], "a name prefix narrows the list");
+    cs = FTPathCompletions([dir stringByAppendingString:@"/a.md"], 50);
+    CHECK(cs.count == 0, "the exact path typed isn't listed again");
+    CHECK(FTPathCompletions(@"/no-such-folder-ft/x", 50).count == 0 && FTPathCompletions(@"hello", 50).count == 0
+          && FTPathCompletions(@"", 50).count == 0, "nothing to list for a missing folder or plain text");
+    cs = FTPathCompletions([dir stringByAppendingString:@"/"], 2);
+    CHECK(cs.count == 2, "and the list is bounded");
     [NSFileManager.defaultManager removeItemAtPath:dir error:nil];
 }
 

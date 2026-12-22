@@ -988,6 +988,8 @@ static NSUserDefaults *ud(void) { return NSUserDefaults.standardUserDefaults; }
     _tabBar.hidden = _docs.count == 0;
     [self layoutContent];
     [self persistTabs];
+    // The title bar's file icon (⌘-click it for the path chain), as in the main window.
+    _panel.representedURL = (_active && !_active.untitled && _active.path.length) ? [NSURL fileURLWithPath:_active.path] : nil;
 }
 
 // The open files and which one is on show, kept so closing the panel (or quitting) and coming back

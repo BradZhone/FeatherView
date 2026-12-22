@@ -574,3 +574,5 @@
 "Open as Workspace" = "ワークスペースとして開く";
 "Not Found" = "見つかりません";
 "Open Enclosing Folder as Workspace" = "ファイルのあるフォルダをワークスペースとして開く";
+"Open by Path…" = "パスで開く…";
+"Type a path, starting with / or ~" = "パスを入力（/ または ~ で始まる）";

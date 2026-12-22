@@ -562,3 +562,5 @@
 "Open as Workspace" = "작업 공간으로 열기";
 "Not Found" = "찾을 수 없음";
 "Open Enclosing Folder as Workspace" = "파일이 있는 폴더를 작업 공간으로 열기";
+"Open by Path…" = "경로로 열기…";
+"Type a path, starting with / or ~" = "경로 입력(/ 또는 ~로 시작)";

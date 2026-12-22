@@ -562,3 +562,5 @@
 "Open as Workspace" = "Apri come area di lavoro";
 "Not Found" = "Non trovato";
 "Open Enclosing Folder as Workspace" = "Apri la cartella superiore come area di lavoro";
+"Open by Path…" = "Apri per percorso…";
+"Type a path, starting with / or ~" = "Digita un percorso che inizia con / o ~";

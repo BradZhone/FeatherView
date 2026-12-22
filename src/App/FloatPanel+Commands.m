@@ -483,8 +483,7 @@
             }
             if (gen.value != g) return;
             NSMutableArray *items = [NSMutableArray arrayWithCapacity:idx.count + 1];
-            FTPathQuery *pq = [FTPathQuery queryWithText:q];
-            if (pq) [items addObject:FTPathPickItem(pq)];       // a typed path comes first, whatever else matches
+            [items addObjectsFromArray:FTPickerItemsForPath(q)];   // a typed path comes first, whatever else matches
             for (NSNumber *n in idx) {
                 NSString *rel = paths[n.unsignedIntegerValue];
                 [items addObject:[PickerItem title:rel.lastPathComponent subtitle:rel.stringByDeletingLastPathComponent payload:rel]];
@@ -510,6 +509,26 @@
     _picker = p;
     [p showInWindow:_panel];
     [list startWithProgress:^(BOOL done) { refilter(); }];
+}
+
+// File → Open by Path…: the picker, with nothing to search and only the path to type.
+- (void)openByPath:(id)sender {
+    [_picker dismiss];
+    QuickPicker *p = [QuickPicker new];
+    p.placeholder = FTL(@"Type a path, starting with / or ~");
+    __weak QuickPicker *weakP = p;
+    __weak FloatPanel *weak = self;
+    p.onQuery = ^(NSString *q) { [weakP setItems:FTPickerItemsForPath(q)]; };
+    p.onPick = ^(PickerItem *it) {
+        if ([it.payload isKindOfClass:FTPathQuery.class]) [weak openPathQuery:it.payload];
+    };
+    p.onDismiss = ^{
+        FloatPanel *me = weak;
+        if (me && me->_picker == weakP) me->_picker = nil;
+    };
+    _picker = p;
+    [p showInWindow:_panel];
+    [p setQueryText:@"/"];
 }
 
 // A typed path: a file opens here (a kind the panel can't show goes to the main window), a folder is

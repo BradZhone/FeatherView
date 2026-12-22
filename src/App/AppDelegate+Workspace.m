@@ -130,8 +130,7 @@ static const NSUInteger kMaxRecent = 10;
             }
             if (gen.value != g) return;
             NSMutableArray *items = [NSMutableArray arrayWithCapacity:idx.count + 1];
-            FTPathQuery *pq = [FTPathQuery queryWithText:q];
-            if (pq) [items addObject:FTPathPickItem(pq)];       // a typed path comes first, whatever else matches
+            [items addObjectsFromArray:FTPickerItemsForPath(q)];   // a typed path comes first, whatever else matches
             for (NSNumber *n in idx) {
                 NSString *rel = paths[n.unsignedIntegerValue];
                 NSString *dir = rel.stringByDeletingLastPathComponent;
@@ -165,6 +164,19 @@ static const NSUInteger kMaxRecent = 10;
         return;
     }
     [self openFile:q.path];
+}
+
+// File → Open by Path…: the picker, with nothing to search and only the path to type.
+- (void)openByPath:(id)s {
+    QuickPicker *p = [QuickPicker new];
+    p.placeholder = FTL(@"Type a path, starting with / or ~");
+    __weak QuickPicker *weakP = p;
+    p.onQuery = ^(NSString *q) { [weakP setItems:FTPickerItemsForPath(q)]; };
+    p.onPick = ^(PickerItem *it) {
+        if ([it.payload isKindOfClass:FTPathQuery.class]) [self openPathQuery:it.payload];
+    };
+    [self presentPicker:p cleanup:nil];
+    [p setQueryText:@"/"];
 }
 
 #pragma mark File operations

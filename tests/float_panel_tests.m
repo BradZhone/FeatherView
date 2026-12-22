@@ -2176,6 +2176,18 @@ static void typedPathsInPanel(NSString *dir) {
     CHECK([first.subtitle isEqualToString:FTL(@"Open File")], "saying it opens the file");
     p.onPick(first); spin(0.3);
     CHECK([fp.openPath isEqualToString:f], "and picking it opens the file (%s)", fp.openPath.UTF8String);
+    CHECK([fp.panel.representedURL.path isEqualToString:f], "the title bar carries the file's path");
+    [p dismiss]; spin(0.1);
+
+    // File → Open by Path…: the same list, with only the path to type.
+    [fp openByPath:nil]; spin(0.3);
+    p = fp.quickPicker;
+    CHECK(p != nil && p.items.count > 0 && ((FTPathQuery *)p.items.firstObject.payload).kind == FTPathQueryFolder,
+          "Open by Path puts up the picker on / (%lu rows)", (unsigned long)p.items.count);
+    [p setQueryText:[sub stringByAppendingString:@"/"]]; spin(0.8);
+    BOOL listed = NO;
+    for (PickerItem *i in p.items) if ([((FTPathQuery *)i.payload).path isEqualToString:[sub stringByAppendingPathComponent:@"in.md"]]) listed = YES;
+    CHECK(listed, "typing a folder path lists its contents");
     [p dismiss]; spin(0.1);
 
     [fp quickOpen:nil]; spin(0.5);
