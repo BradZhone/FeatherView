@@ -61,6 +61,7 @@ static __weak NSResponder *gFocusOverride;
                     item(FTL(@"New Folder…"), @selector(newFolder:), @"n", C | S),
                     NSMenuItem.separatorItem,
                     item(FTL(@"Open Folder…"), @selector(openFolder:), @"o", C),
+                    item(FTL(@"Open by Path…"), @selector(openByPath:), nil, 0),
                     recent,
                     item(FTL(@"Switch Workspace…"), @selector(switchWorkspace:), @"r", K),
                     item(FTL(@"Quick Open…"), @selector(quickOpen:), @"p", C),

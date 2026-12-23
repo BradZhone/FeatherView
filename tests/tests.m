@@ -3,6 +3,7 @@
 #import "FileKind.h"
 #import "FileWalker.h"
 #import "FileOps.h"
+#import "FTPathQuery.h"
 #import "WorkspaceSearch.h"
 #import "TableModel.h"
 #import "JSONTree.h"
@@ -685,6 +686,71 @@ static void docTypesNeverTakeOver(void) {
               [t[@"LSHandlerRank"] ?: @"(missing)" UTF8String]);
 }
 
+// Text typed into Quick Open as a path: what it means, and what it leaves alone.
+static void pathQueries(void) {
+    NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:@"ft-path-query"];
+    [NSFileManager.defaultManager removeItemAtPath:dir error:nil];
+    [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    NSString *a = [dir stringByAppendingPathComponent:@"a.md"];
+    NSString *spaced = [dir stringByAppendingPathComponent:@"with space.md"];
+    NSString *colon = [dir stringByAppendingPathComponent:@"odd:12"];
+    for (NSString *f in @[a, spaced, colon]) [@"x\n" writeToFile:f atomically:YES encoding:NSUTF8StringEncoding error:nil];
+
+    CHECK([FTPathQuery queryWithText:@"hello"] == nil && [FTPathQuery queryWithText:@"a.md"] == nil
+          && [FTPathQuery queryWithText:@""] == nil && [FTPathQuery queryWithText:@"src/a.md"] == nil, "a search word is not a path");
+    FTPathQuery *q = [FTPathQuery queryWithText:a];
+    CHECK(q.kind == FTPathQueryFile && [q.path isEqual:a] && q.line == 0 && q.column == 0, "a file path");
+    q = [FTPathQuery queryWithText:[NSString stringWithFormat:@"  \"%@\"\n", spaced]];
+    CHECK(q.kind == FTPathQueryFile && [q.path isEqual:spaced], "quotes and surrounding spaces are dropped: %s", q.path.UTF8String);
+    q = [FTPathQuery queryWithText:[dir stringByAppendingString:@"/"]];
+    CHECK(q.kind == FTPathQueryFolder && [q.path isEqual:dir], "a folder, trailing slash and all");
+    q = [FTPathQuery queryWithText:@"/"];
+    CHECK(q.kind == FTPathQueryFolder && [q.path isEqual:@"/"], "the root folder");
+    q = [FTPathQuery queryWithText:@"~"];
+    CHECK(q.kind == FTPathQueryFolder && [q.path isEqual:NSHomeDirectory()], "~ is the home folder: %s", q.path.UTF8String);
+    q = [FTPathQuery queryWithText:@"~/none-of-this-exists-ft"];
+    CHECK(q.kind == FTPathQueryMissing && [q.path isEqual:[NSHomeDirectory() stringByAppendingPathComponent:@"none-of-this-exists-ft"]], "~ is expanded before the lookup");
+    q = [FTPathQuery queryWithText:[a stringByAppendingString:@":12:5"]];
+    CHECK(q.kind == FTPathQueryFile && [q.path isEqual:a] && q.line == 12 && q.column == 5, "file:line:column");
+    q = [FTPathQuery queryWithText:[a stringByAppendingString:@":7"]];
+    CHECK(q.kind == FTPathQueryFile && [q.path isEqual:a] && q.line == 7 && q.column == 0, "file:line");
+    q = [FTPathQuery queryWithText:colon];
+    CHECK(q.kind == FTPathQueryFile && [q.path isEqual:colon] && q.line == 0, "a file really named odd:12 is not read as a line");
+    q = [FTPathQuery queryWithText:[colon stringByAppendingString:@":3"]];
+    CHECK(q.kind == FTPathQueryFile && [q.path isEqual:colon] && q.line == 3, "odd:12:3 is odd:12 at line 3");
+    q = [FTPathQuery queryWithText:[a stringByAppendingString:@":x"]];
+    CHECK(q.kind == FTPathQueryMissing, "a non-numeric suffix is part of the name");
+    q = [FTPathQuery queryWithText:[dir stringByAppendingPathComponent:@"nope.md"]];
+    CHECK(q.kind == FTPathQueryMissing, "a path that isn't there says so rather than not being a path");
+    q = [FTPathQuery queryWithText:[dir stringByAppendingPathComponent:@"nope.md:4"]];
+    CHECK(q.kind == FTPathQueryMissing, "and the same with a line on it");
+
+    // Typing a path lists what the folder offers for it.
+    NSString *sub = [dir stringByAppendingPathComponent:@"sub"];
+    [NSFileManager.defaultManager createDirectoryAtPath:sub withIntermediateDirectories:YES attributes:nil error:nil];
+    [@"x\n" writeToFile:[dir stringByAppendingPathComponent:@"a2.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    [@"x\n" writeToFile:[dir stringByAppendingPathComponent:@".hidden"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    NSArray<FTPathQuery *> *cs = FTPathCompletions([dir stringByAppendingString:@"/"], 50);
+    NSMutableArray *names = [NSMutableArray array];
+    for (FTPathQuery *c in cs) [names addObject:c.path.lastPathComponent];
+    CHECK(cs.count == 5 && [names containsObject:@"sub"] && [names containsObject:@"a.md"] && [names containsObject:@"a2.txt"]
+          && ![names containsObject:@".hidden"], "a folder path lists its entries, hidden ones left out (%s)", [names.description UTF8String]);
+    BOOL folderKind = NO;
+    for (FTPathQuery *c in cs) if ([c.path isEqualToString:sub]) folderKind = c.kind == FTPathQueryFolder;
+    CHECK(folderKind, "folders are listed as folders");
+    cs = FTPathCompletions([dir stringByAppendingString:@"/a"], 50);
+    names = [NSMutableArray array];
+    for (FTPathQuery *c in cs) [names addObject:c.path.lastPathComponent];
+    CHECK(cs.count == 2 && [names containsObject:@"a.md"] && [names containsObject:@"a2.txt"], "a name prefix narrows the list");
+    cs = FTPathCompletions([dir stringByAppendingString:@"/a.md"], 50);
+    CHECK(cs.count == 0, "the exact path typed isn't listed again");
+    CHECK(FTPathCompletions(@"/no-such-folder-ft/x", 50).count == 0 && FTPathCompletions(@"hello", 50).count == 0
+          && FTPathCompletions(@"", 50).count == 0, "nothing to list for a missing folder or plain text");
+    cs = FTPathCompletions([dir stringByAppendingString:@"/"], 2);
+    CHECK(cs.count == 2, "and the list is bounded");
+    [NSFileManager.defaultManager removeItemAtPath:dir error:nil];
+}
+
 int main(void) {
     @autoreleasepool {
         docTypesNeverTakeOver();
@@ -701,6 +767,7 @@ int main(void) {
         numberFormats();
         workbooks();
         hiddenLists();
+        pathQueries();
         searchSafety(NO);
         if ([WorkspaceSearch ripgrepPath]) searchOptions(YES);
         if ([WorkspaceSearch ripgrepPath]) searchSafety(YES);

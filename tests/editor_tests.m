@@ -21,11 +21,16 @@
 #import "Localization.h"
 #import "OfficeViews.h"
 #import "FTTabDrag.h"
+#import "FTPathQuery.h"
 #import "SheetGrid.h"
 #import "XLWorkbook.h"
 #include "xlsx_fixture.h"
 #include <sqlite3.h>
 #import <PDFKit/PDFKit.h>
+@interface AppDelegate (PickerTesting)
+- (void)quickOpen:(id)sender;
+- (void)openByPath:(id)sender;
+@end
 #include <sys/stat.h>
 #include <sys/xattr.h>
 
@@ -1669,6 +1674,95 @@ static void autosave(NSString *dir) {
     [t closeAllWithoutAsking];
 }
 
+// ⌘P takes a path as well as a name: a file opens (at its line when one is typed), a folder becomes
+// the workspace, a path that isn't there opens nothing. The tab menu offers the file's own folder.
+static void typedPaths(NSString *dir) {
+    NSString *ws = [dir stringByAppendingPathComponent:@"typed-ws"], *out = [dir stringByAppendingPathComponent:@"typed-out"];
+    NSString *sub = [ws stringByAppendingPathComponent:@"sub"];
+    for (NSString *x in @[ws, out, sub]) [NSFileManager.defaultManager createDirectoryAtPath:x withIntermediateDirectories:YES attributes:nil error:nil];
+    NSString *g = mkfile(sub, @"g.md", @"# g\n"), *o = mkfile(out, @"out.md", @"# out\n");
+    NSString *lines = mkfile(ws, @"lines.txt", @"one\ntwo\nthree\nfour\nfive\n");
+    NSString *missing = [dir stringByAppendingPathComponent:@"no-such-file.md"];
+    AppDelegate *d = [AppDelegate new];
+    [d applicationWillFinishLaunching:[NSNotification notificationWithName:NSApplicationWillFinishLaunchingNotification object:NSApp]];
+    d->_content.alertHandler = ^NSModalResponse(NSAlert *al) { return NSAlertFirstButtonReturn; };
+    [d openRoot:ws];
+    void (^spin)(double) = ^(double s) { [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:s]]; };
+
+    [d quickOpen:nil]; spin(0.4);
+    QuickPicker *p = d->_picker;
+    CHECK(p != nil, "⌘P puts up a picker");
+    [p setQueryText:g]; spin(0.8);
+    PickerItem *first = p.items.firstObject;
+    CHECK([first.payload isKindOfClass:FTPathQuery.class] && ((FTPathQuery *)first.payload).kind == FTPathQueryFile && [first.subtitle isEqualToString:FTL(@"Open File")],
+          "a typed file path is the first row, saying it opens the file");
+    p.onPick(first); spin(0.3);
+    CHECK([d->_content.currentPath isEqualToString:g], "picking it opens the file (%s)", d->_content.currentPath.UTF8String);
+    [p dismiss]; spin(0.1);
+
+    // A file outside the workspace: the status bar offers its folder as the workspace.
+    NSButton *hint = [d->_content valueForKey:@"outsideHint"];
+    CHECK(hint != nil, "there is a status-bar hint");
+    [d openFile:o]; spin(0.2);
+    CHECK(!hint.hidden && hint.superview != nil, "shown for a file outside the workspace");
+    [NSApp sendAction:hint.action to:hint.target from:hint]; spin(0.3);
+    CHECK([d->_tree.rootPath isEqualToString:out], "clicking it opens the file's folder as the workspace");
+    CHECK(hint.hidden, "and the hint goes once the file is inside it");
+
+    // File → Open by Path…: the picker on /, nothing to search.
+    [d openByPath:nil]; spin(0.4);
+    p = d->_picker;
+    CHECK(p != nil && p.items.count > 0 && [p.items.firstObject.payload isKindOfClass:FTPathQuery.class], "Open by Path puts up the picker on /");
+    [p dismiss]; spin(0.1);
+
+    [d quickOpen:nil]; spin(0.4);
+    p = d->_picker;
+    [p setQueryText:[lines stringByAppendingString:@":3"]]; spin(0.8);
+    first = p.items.firstObject;
+    CHECK(((FTPathQuery *)first.payload).line == 3, "a :3 suffix is the line");
+    p.onPick(first); spin(0.3);
+    CHECK([d->_content.currentPath isEqualToString:lines] && d->_content.editor.caretLine == 3,
+          "picking it opens at that line (line %lu)", (unsigned long)d->_content.editor.caretLine);
+    [p dismiss]; spin(0.1);
+
+    [d quickOpen:nil]; spin(0.4);
+    p = d->_picker;
+    [p setQueryText:sub]; spin(0.8);
+    first = p.items.firstObject;
+    CHECK(((FTPathQuery *)first.payload).kind == FTPathQueryFolder && [first.subtitle isEqualToString:FTL(@"Open as Workspace")],
+          "a folder path says it opens as the workspace");
+    p.onPick(first); spin(0.3);
+    CHECK([d->_tree.rootPath isEqualToString:sub], "picking it switches the workspace");
+    [p dismiss]; spin(0.1);
+
+    [d quickOpen:nil]; spin(0.4);
+    p = d->_picker;
+    [p setQueryText:missing]; spin(0.8);
+    first = p.items.firstObject;
+    CHECK(((FTPathQuery *)first.payload).kind == FTPathQueryMissing && [first.subtitle isEqualToString:FTL(@"Not Found")],
+          "a path that isn't there is listed as not found");
+    NSUInteger tabsBefore = d->_content.tabCount;
+    p.onPick(first); spin(0.2);
+    CHECK(d->_content.tabCount == tabsBefore && d->_tree.rootPath.length, "and picking it opens nothing");
+    [p dismiss]; spin(0.1);
+
+    // The tab menu: the file's folder becomes the workspace, the file is open there and revealed.
+    [d switchToRoot:ws];
+    [d openFile:o]; spin(0.2);
+    NSMenu *m = [d->_content tabMenuForPath:o];
+    NSMenuItem *it = nil;
+    for (NSMenuItem *i in m.itemArray) if ([i.title isEqualToString:FTL(@"Open Enclosing Folder as Workspace")]) it = i;
+    CHECK(it != nil, "the tab menu offers its folder as the workspace");
+    [NSApp sendAction:it.action to:it.target from:it]; spin(0.3);
+    CHECK([d->_tree.rootPath isEqualToString:out] && [d->_content.currentPath isEqualToString:o],
+          "which switches the workspace to it with the file open (%s)", d->_tree.rootPath.UTF8String);
+    NSString *top = mkfile(out, @"top.md", @"# top\n");
+    [d openFile:top]; spin(0.2);
+    BOOL has = NO;
+    for (NSMenuItem *i in [d->_content tabMenuForPath:top].itemArray) if ([i.title isEqualToString:FTL(@"Open Enclosing Folder as Workspace")]) has = YES;
+    CHECK(!has, "no item for a file already in the workspace's top folder");
+}
+
 static void layoutAndWorkspaces(NSString *dir) {
     // Start from the default 1100-wide window; the blank-strip bug only shows when the window is wider than the panes' initial sum.
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"NSWindow Frame FeatherMain"];
@@ -3077,6 +3171,7 @@ int main(int argc, const char *argv[]) {
         htmlPreviewAndAutosave(dir);
         autosave(dir);
         layoutAndWorkspaces(dir);
+        typedPaths(dir);
         viewers(dir);
         syntaxColours();
         searchPanel(dir);

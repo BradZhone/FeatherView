@@ -16,6 +16,8 @@
 @property (nonatomic, copy) NSString *footnote;                    // hint shown in the status line when nothing else is
 @property (nonatomic, copy) NSString *placeholder;
 @property (nonatomic, readonly) NSString *query;
+@property (nonatomic, readonly) NSArray<PickerItem *> *items;   // what is listed now
+- (void)setQueryText:(NSString *)text;   // as if typed: fills the field and runs onQuery. For tests.
 - (void)showInWindow:(NSWindow *)parent;
 - (void)setItems:(NSArray<PickerItem *> *)items;
 - (void)setStatus:(NSString *)status;

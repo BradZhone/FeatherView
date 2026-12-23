@@ -2,6 +2,7 @@
 #import "Localization.h"
 #import "FileOps.h"
 #import "FileWalker.h"
+#import "PathPick.h"
 
 static const NSUInteger kMaxRecent = 10;
 
@@ -128,7 +129,8 @@ static const NSUInteger kMaxRecent = 10;
                 idx = a;
             }
             if (gen.value != g) return;
-            NSMutableArray *items = [NSMutableArray arrayWithCapacity:idx.count];
+            NSMutableArray *items = [NSMutableArray arrayWithCapacity:idx.count + 1];
+            [items addObjectsFromArray:FTPickerItemsForPath(q)];   // a typed path comes first, whatever else matches
             for (NSNumber *n in idx) {
                 NSString *rel = paths[n.unsignedIntegerValue];
                 NSString *dir = rel.stringByDeletingLastPathComponent;
@@ -142,9 +144,39 @@ static const NSUInteger kMaxRecent = 10;
         });
     };
     p.onQuery = ^(NSString *q) { refilter(); };
-    p.onPick = ^(PickerItem *it) { [self openFile:[root stringByAppendingPathComponent:it.payload]]; };
+    p.onPick = ^(PickerItem *it) {
+        if ([it.payload isKindOfClass:FTPathQuery.class]) { [self openPathQuery:it.payload]; return; }
+        [self openFile:[root stringByAppendingPathComponent:it.payload]];
+    };
     [self presentPicker:p cleanup:^{ [list cancel]; }];
     [list startWithProgress:^(BOOL done) { refilter(); }];
+}
+
+// What Quick Open picked when the text was a path: a file opens (at its line, when one was typed),
+// a folder becomes the workspace, and a path that isn't there just beeps.
+- (void)openPathQuery:(FTPathQuery *)q {
+    if (q.kind == FTPathQueryFolder) { [self switchToRoot:q.path]; return; }
+    if (q.kind != FTPathQueryFile) { NSBeep(); return; }
+    if (q.line) {
+        [_content openHit:q.path line:q.line column:MAX(q.column, (NSUInteger)1) length:0];
+        [_content pinActive];
+        [_win makeFirstResponder:(NSResponder *)_content.editor];
+        return;
+    }
+    [self openFile:q.path];
+}
+
+// File → Open by Path…: the picker, with nothing to search and only the path to type.
+- (void)openByPath:(id)s {
+    QuickPicker *p = [QuickPicker new];
+    p.placeholder = FTL(@"Type a path, starting with / or ~");
+    __weak QuickPicker *weakP = p;
+    p.onQuery = ^(NSString *q) { [weakP setItems:FTPickerItemsForPath(q)]; };
+    p.onPick = ^(PickerItem *it) {
+        if ([it.payload isKindOfClass:FTPathQuery.class]) [self openPathQuery:it.payload];
+    };
+    [self presentPicker:p cleanup:nil];
+    [p setQueryText:@"/"];
 }
 
 #pragma mark File operations

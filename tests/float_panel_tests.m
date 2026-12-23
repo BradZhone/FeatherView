@@ -17,6 +17,8 @@
 #import "ContentController.h"
 #import "SettingsWindow.h"
 #import "ShortcutField.h"
+#import "QuickPicker.h"
+#import "FTPathQuery.h"
 #import <Carbon/Carbon.h>
 
 // The tree's own action methods are internal to the panel; the test drives them directly.
@@ -2148,6 +2150,88 @@ static void clearOurDefaults(void) {
     [ud synchronize];
 }
 
+// ⌘P takes a path as well as a name: a file opens, a folder becomes the panel's folder, a path that
+// isn't there is listed as such and opens nothing. The tab menu offers the file's own folder.
+static void typedPathsInPanel(NSString *dir) {
+    NSInteger was = FTSettings.shared.autoSaveMode;
+    FTSettings.shared.autoSaveMode = AutoSaveOff;
+    NSString *sub = [dir stringByAppendingPathComponent:@"typed-sub"], *out = [dir stringByAppendingPathComponent:@"typed-out"];
+    for (NSString *d in @[sub, out]) [NSFileManager.defaultManager createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:nil];
+    NSString *f = [sub stringByAppendingPathComponent:@"in.md"], *o = [out stringByAppendingPathComponent:@"out.md"];
+    [@"# in\n" writeToFile:f atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    [@"# out\n" writeToFile:o atomically:YES encoding:NSUTF8StringEncoding error:nil];
+
+    FloatPanel *fp = newPanel();
+    fp.folder = dir;
+    fp.showsPreview = NO;
+    [fp show]; spin(0.2);
+
+    [fp quickOpen:nil]; spin(0.5);
+    QuickPicker *p = fp.quickPicker;
+    CHECK(p != nil, "⌘P puts up a picker");
+    [p setQueryText:f]; spin(0.8);
+    PickerItem *first = p.items.firstObject;
+    CHECK([first.payload isKindOfClass:FTPathQuery.class] && ((FTPathQuery *)first.payload).kind == FTPathQueryFile,
+          "a typed file path is the first row");
+    CHECK([first.subtitle isEqualToString:FTL(@"Open File")], "saying it opens the file");
+    p.onPick(first); spin(0.3);
+    CHECK([fp.openPath isEqualToString:f], "and picking it opens the file (%s)", fp.openPath.UTF8String);
+    CHECK([fp.panel.representedURL.path isEqualToString:f], "the title bar carries the file's path");
+    [p dismiss]; spin(0.1);
+
+    // File → Open by Path…: the same list, with only the path to type.
+    [fp openByPath:nil]; spin(0.3);
+    p = fp.quickPicker;
+    CHECK(p != nil && p.items.count > 0 && ((FTPathQuery *)p.items.firstObject.payload).kind == FTPathQueryFolder,
+          "Open by Path puts up the picker on / (%lu rows)", (unsigned long)p.items.count);
+    [p setQueryText:[sub stringByAppendingString:@"/"]]; spin(0.8);
+    BOOL listed = NO;
+    for (PickerItem *i in p.items) if ([((FTPathQuery *)i.payload).path isEqualToString:[sub stringByAppendingPathComponent:@"in.md"]]) listed = YES;
+    CHECK(listed, "typing a folder path lists its contents");
+    [p dismiss]; spin(0.1);
+
+    [fp quickOpen:nil]; spin(0.5);
+    p = fp.quickPicker;
+    [p setQueryText:sub]; spin(0.8);
+    first = p.items.firstObject;
+    CHECK(((FTPathQuery *)first.payload).kind == FTPathQueryFolder && [first.subtitle isEqualToString:FTL(@"Open as Workspace")],
+          "a folder path says it opens as the workspace");
+    p.onPick(first); spin(0.3);
+    CHECK([fp.folder isEqualToString:sub] && [fp.folders containsObject:sub], "and picking it switches the panel to that folder");
+    CHECK([fp.openPath isEqualToString:f], "the open tab stays");
+    [p dismiss]; spin(0.1);
+
+    [fp quickOpen:nil]; spin(0.5);
+    p = fp.quickPicker;
+    [p setQueryText:[dir stringByAppendingPathComponent:@"no-such-file.md"]]; spin(0.8);
+    first = p.items.firstObject;
+    CHECK(((FTPathQuery *)first.payload).kind == FTPathQueryMissing && [first.subtitle isEqualToString:FTL(@"Not Found")],
+          "a path that isn't there is listed as not found");
+    p.onPick(first); spin(0.2);
+    CHECK([fp.openPath isEqualToString:f], "and picking it opens nothing");
+    [p dismiss]; spin(0.1);
+
+    // The tab's menu: the file's folder becomes the panel's folder, the tab stays and is revealed.
+    [fp openFile:o]; spin(0.3);
+    NSInteger idx = (NSInteger)[fp.openPaths indexOfObject:o];
+    CHECK(idx != NSNotFound, "the outside file is open");
+    NSMenu *m = [fp menuForTabAtIndex:idx];
+    NSMenuItem *it = itemTitled(m, FTL(@"Open Enclosing Folder as Workspace"));
+    CHECK(it != nil, "the tab menu offers its folder as the workspace");
+    invoke(it); spin(0.3);
+    CHECK([fp.folder isEqualToString:out] && [fp.tree.rootPath isEqualToString:out], "which switches the panel to it");
+    CHECK([fp.openPaths containsObject:o], "the tab stays open");
+    // Already in the panel's top folder: nothing to switch to, so no item.
+    NSString *top = [out stringByAppendingPathComponent:@"top.md"];
+    [@"# top\n" writeToFile:top atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    [fp openFile:top]; spin(0.3);
+    CHECK(itemTitled([fp menuForTabAtIndex:(NSInteger)[fp.openPaths indexOfObject:top]], FTL(@"Open Enclosing Folder as Workspace")) == nil,
+          "no item for a file already in the panel's folder");
+
+    while (fp.tabCount) { [fp closeTabAtIndex:0]; spin(0.05); }
+    FTSettings.shared.autoSaveMode = was;
+}
+
 int main(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
@@ -2191,6 +2275,7 @@ int main(void) {
             RUN(tabCommandsInPanel, tabCommandsInPanel(a));
             RUN(panelParity, panelParity(a));
             RUN(previewTabsInPanel, previewTabsInPanel(a));
+            RUN(typedPathsInPanel, typedPathsInPanel(a));
             RUN(builtLazily, builtLazily());
             RUN(shortcutAfterFirstUse, shortcutAfterFirstUse());
         } @catch (NSException *e) {

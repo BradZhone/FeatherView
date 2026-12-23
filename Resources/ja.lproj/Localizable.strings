@@ -570,3 +570,9 @@
 "Shown from the next time FeatherView opens." = "次回FeatherViewを開いたときから反映されます。";
 "Reopen Now" = "今すぐ開き直す";
 "Language:" = "言語：";
+"Open File" = "ファイルを開く";
+"Open as Workspace" = "ワークスペースとして開く";
+"Not Found" = "見つかりません";
+"Open Enclosing Folder as Workspace" = "ファイルのあるフォルダをワークスペースとして開く";
+"Open by Path…" = "パスで開く…";
+"Type a path, starting with / or ~" = "パスを入力（/ または ~ で始まる）";

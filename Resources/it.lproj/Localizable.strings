@@ -558,3 +558,9 @@
 "⌘N, no need to save it first" = "⌘N, senza doverlo salvare prima";
 "⌘⌫ removes from the list" = "⌘⌫ rimuove dall’elenco";
 "⚠️ %@ (showing the last version that parsed)" = "⚠️ %@ (viene mostrata l’ultima versione analizzata correttamente)";
+"Open File" = "Apri file";
+"Open as Workspace" = "Apri come area di lavoro";
+"Not Found" = "Non trovato";
+"Open Enclosing Folder as Workspace" = "Apri la cartella superiore come area di lavoro";
+"Open by Path…" = "Apri per percorso…";
+"Type a path, starting with / or ~" = "Digita un percorso che inizia con / o ~";

@@ -571,3 +571,9 @@
 "Shown from the next time FeatherView opens." = "下次打开 FeatherView 时生效。";
 "Reopen Now" = "立即重新打开";
 "Language:" = "语言：";
+"Open File" = "打开文件";
+"Open as Workspace" = "作为工作区打开";
+"Not Found" = "找不到";
+"Open Enclosing Folder as Workspace" = "以所在文件夹为工作区打开";
+"Open by Path…" = "按路径打开…";
+"Type a path, starting with / or ~" = "输入路径，以 / 或 ~ 开头";

@@ -2,6 +2,7 @@
 #import "FileTree.h"
 #import "FileWatcher.h"
 #import "FileKind.h"
+@class QuickPicker;
 
 // A floating workspace: a small always-on-top panel with its own file tree, on its own folder,
 // independent of the main window's workspace. Shown and hidden with one shortcut, for glancing at
@@ -152,6 +153,8 @@
 - (BOOL)reopenClosed;                      // ⇧⌘T; NO when there is nothing to reopen
 - (NSMenu *)menuForTabAtIndex:(NSInteger)index;
 - (void)quickOpen:(id)sender;              // ⌘P over the panel's folder
+- (void)openByPath:(id)sender;             // File → Open by Path…
+- (QuickPicker *)quickPicker;             // the picker on show, if any
 // A tab handed to the main window: saved if it has to be, opened there, closed here.
 - (BOOL)moveTabToMainWindow:(NSInteger)index;
 - (BOOL)dragTabOut:(NSInteger)index at:(NSPoint)screenPoint;

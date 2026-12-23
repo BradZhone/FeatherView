@@ -43,6 +43,9 @@ typedef NS_ENUM(NSInteger, AutoSaveMode) {
 // Tab menu items that need the workspace: "Reveal in File Tree" (absent without a handler) and
 // "Copy Relative Path" (absent when the answer is nil, i.e. the file is outside the workspace).
 @property (nonatomic, copy) void (^onRevealInTree)(NSString *path);
+// "Open Enclosing Folder as Workspace" on a tab: the folder holding the file becomes the workspace.
+// Absent without a handler, and on a file already in the workspace's top folder.
+@property (nonatomic, copy) void (^onOpenEnclosingFolder)(NSString *path);
 @property (nonatomic, copy) NSString *(^relativePathFor)(NSString *path);
 // A tab followed its file to a new path after it was renamed or moved outside the app.
 @property (nonatomic, copy) void (^onFollowedMove)(NSString *newPath);
@@ -108,6 +111,7 @@ typedef NS_ENUM(NSInteger, AutoSaveMode) {
 - (void)showReplaceBar;
 - (void)findNext:(BOOL)backward;
 - (void)openHit:(NSString *)path line:(NSUInteger)line column:(NSUInteger)col length:(NSUInteger)len;
+- (NSMenu *)tabMenuForPath:(NSString *)path;   // that tab's context menu; nil when no tab has the path
 - (void)pathMoved:(NSString *)from to:(NSString *)to;
 
 // Markdown / HTML tabs

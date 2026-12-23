@@ -616,6 +616,12 @@ static const CGFloat kSidebarW = 260;
         if (!me) return;
         [me revealInFileTree:p];
     };
+    _content.onOpenEnclosingFolder = ^(NSString *p) {
+        AppDelegate *me = weakSelf;
+        if (!me || ![me switchToRoot:p.stringByDeletingLastPathComponent]) return;
+        [me openFile:p];
+        [me revealInFileTree:p];
+    };
     _content.onFollowedMove = ^(NSString *p) { [weakSelf updateTitle]; };
     _content.relativePathFor = ^NSString *(NSString *p) {
         AppDelegate *me = weakSelf;
