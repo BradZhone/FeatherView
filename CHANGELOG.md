@@ -6,6 +6,8 @@ All notable changes to FeatherView are documented here. The format is based on [
 
 ## [Unreleased]
 
+## [1.0.4] — 2026-12-23
+
 ### Added
 
 - **Open by path.** Quick Open (⌘P) and the new **File → Open by Path…** take a typed absolute path or a `~/…` path: as you type, the folder offers what matches, and a file opens (with `:line` or `:line:column` to jump there), a folder becomes the workspace (in the floating workspace, a folder in its list), and a path that isn’t there is shown as Not Found.
@@ -267,6 +269,7 @@ First packaged release. The project was renamed **FeatherView**.
 - Multi-selection and batch operations in the file tree; SVG and TypeScript detection; new icon and colour scheme.
 - Native Markdown rendering, HTML preview, image, PDF and hex viewers, minimap, auto-save, session restore.
 
+[1.0.4]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.4
 [1.0.3]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.3
 [1.0.2]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.2
 [1.0.1]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.1

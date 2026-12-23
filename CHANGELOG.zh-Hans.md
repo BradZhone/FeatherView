@@ -6,6 +6,8 @@
 
 ## [未发布]
 
+## [1.0.4] — 2026-12-23
+
 ### 新增
 
 - **按路径打开。** 快速打开（⌘P）和新的**文件 → 按路径打开…** 都可以直接输入绝对路径或以 `~/` 开头的路径：输入时列出该文件夹下匹配的条目，文件直接打开（可带 `:行` 或 `:行:列` 跳转），文件夹作为工作区打开（在浮窗中加入浮窗的文件夹列表并切换过去），不存在的路径会标注为找不到。
@@ -267,6 +269,7 @@
 - 文件树多选与批量操作；SVG 与 TypeScript 文件识别；新图标与配色。
 - 原生 Markdown 渲染、HTML 预览、图片、PDF 与十六进制查看器、小地图、自动保存、会话恢复。
 
+[1.0.4]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.4
 [1.0.3]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.3
 [1.0.2]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.2
 [1.0.1]: https://github.com/BradZhone/FeatherView/releases/tag/v1.0.1
